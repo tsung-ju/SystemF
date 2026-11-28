@@ -1,6 +1,6 @@
 module SystemF where
 
-open import Relation.Binary.PropositionalEquality as P using (_≡_; refl; sym; cong; cong₂; module ≡-Reasoning)
+open import Relation.Binary.PropositionalEquality as P using (_≡_; refl; sym; trans; cong; cong₂; module ≡-Reasoning)
 open import Function
 open import Data.Empty
 open import Data.Product using (∃-syntax) renaming (_,_ to ⟨_,_⟩)
@@ -11,11 +11,6 @@ infix 4 _≗_
 
 infix 2 _—→_
 infix 2 _—↠_
-infix  1 begin_
-infixr 2 _—→⟨_⟩_
-infixr 2 _—↠⟨_⟩_
-infixr 2 _≡⟨_⟩_
-infix  3 _∎
 
 infix  4 _؛_⊢_
 infix  4 _؛_∋_
@@ -650,6 +645,21 @@ ext'-∘
 ext'-∘ {Γ = Γ , _} ρ' ρ Z = sym (ext'-typeWeaken ρ' (ρ Z))
 ext'-∘ {Γ = Γ , _} ρ' ρ (S x) = ext'-∘ ρ' (ρ ∘ S_) x
 
+rename-∘
+  : ∀ {Δ Γ Γ' Γ''}
+  → (ρ' : Rename Δ Γ' Γ'') → (ρ : Rename Δ Γ Γ')
+  → ∀ {A} → (M : Δ ؛ Γ ⊢ A)
+  → rename (ρ' ∘ ρ) M ≡ rename ρ' (rename ρ M)
+rename-∘ ρ' ρ (` x) = refl
+rename-∘ ρ' ρ (ƛ M) =
+  cong ƛ_ (trans (rename-cong (λ { Z → refl ; (S _) → refl }) M)
+                 (rename-∘ (ext ρ') (ext ρ) M))
+rename-∘ ρ' ρ (M · N) = cong₂ _·_ (rename-∘ ρ' ρ M) (rename-∘ ρ' ρ N)
+rename-∘ ρ' ρ (Λ M) =
+  cong Λ_ (trans (rename-cong (ext'-∘ ρ' ρ) M)
+                 (rename-∘ (ext' ρ') (ext' ρ) M))
+rename-∘ ρ' ρ (M ∙ B) = cong (_∙ B) (rename-∘ ρ' ρ M)
+
 exts'-`-∘ : ∀ {Δ Γ Γ'} → (ρ : Rename Δ Γ Γ') →  ∀ {A} → exts' (`_ ∘ ρ) {A} ≗ `_ ∘ ext' ρ 
 exts'-`-∘ {Γ = Γ , _} ρ Z = refl
 exts'-`-∘ {Γ = Γ , _} ρ (S x) = exts'-`-∘ (ρ ∘ S_) x
@@ -766,36 +776,45 @@ data _—→_ : ∀ {Δ Γ A} → Δ ؛ Γ ⊢ A →  Δ ؛ Γ ⊢ A → Set whe
 
 data _—↠_ : ∀ {Δ Γ A} → (Δ ؛ Γ ⊢ A) → (Δ ؛ Γ ⊢ A) → Set where
 
-  _∎ : ∀ {Δ Γ A} (M : Δ ؛ Γ ⊢ A)
+  done : ∀ {Δ Γ A} (M : Δ ؛ Γ ⊢ A)
       ------
     → M —↠ M
 
-  _—→⟨_⟩_ : ∀ {Δ Γ A} (L : Δ ؛ Γ ⊢ A) {M N : Δ ؛ Γ ⊢ A}
+  step : ∀ {Δ Γ A} (L : Δ ؛ Γ ⊢ A) {M N : Δ ؛ Γ ⊢ A}
     → L —→ M
     → M —↠ N
       ------
     → L —↠ N
 
-begin_ : ∀ {Δ Γ A} {M N : Δ ؛ Γ ⊢ A}
-  → M —↠ N
-    ------
-  → M —↠ N
-begin M—↠N = M—↠N
+module —↠-Reasoning where
+  open _—↠_ public using () renaming
+    ( done to infix 3 _∎
+    ; step to infixr 2 _—→⟨_⟩_
+    )
 
-_—↠⟨_⟩_ : ∀ {Δ Γ A} (L : Δ ؛ Γ ⊢ A) {M N : Δ ؛ Γ ⊢ A}
-  → L —↠ M
-  → M —↠ N
-    ------
-  → L —↠ N
-L —↠⟨ _ ∎ ⟩ M-↠N = M-↠N
-L —↠⟨ _ —→⟨ L—→L' ⟩ L'—↠M ⟩ M-↠N = L —→⟨ L—→L' ⟩ _ —↠⟨ L'—↠M ⟩ M-↠N
+  infix  1 begin_
+  infixr 2 _—↠⟨_⟩_ _≡⟨_⟩_
 
-_≡⟨_⟩_ : ∀ {Δ Γ A} (L : Δ ؛ Γ ⊢ A) {M N : Δ ؛ Γ ⊢ A}
-  → L ≡ M
-  → M —↠ N
-    ------
-  → L —↠ N
-L ≡⟨ refl ⟩ M-↠N = M-↠N
+  begin_ : ∀ {Δ Γ A} {M N : Δ ؛ Γ ⊢ A}
+    → M —↠ N
+      ------
+    → M —↠ N
+  begin M—↠N = M—↠N
+
+  _—↠⟨_⟩_ : ∀ {Δ Γ A} (L : Δ ؛ Γ ⊢ A) {M N : Δ ؛ Γ ⊢ A}
+    → L —↠ M
+    → M —↠ N
+      ------
+    → L —↠ N
+  L —↠⟨ _ ∎ ⟩ M-↠N = M-↠N
+  L —↠⟨ _ —→⟨ L—→L' ⟩ L'—↠M ⟩ M-↠N = L —→⟨ L—→L' ⟩ _ —↠⟨ L'—↠M ⟩ M-↠N
+
+  _≡⟨_⟩_ : ∀ {Δ Γ A} (L : Δ ؛ Γ ⊢ A) {M N : Δ ؛ Γ ⊢ A}
+    → L ≡ M
+    → M —↠ N
+      ------
+    → L —↠ N
+  L ≡⟨ refl ⟩ M-↠N = M-↠N
 
 ·-congₗ
   : ∀ {Δ Γ A B}
@@ -804,8 +823,8 @@ L ≡⟨ refl ⟩ M-↠N = M-↠N
   → M —↠ M'
     ----------------------
   → M · N —↠ M' · N
-·-congₗ (_ ∎) = _ ∎
-·-congₗ (_ —→⟨ M—↠M₁ ⟩ M₁—↠M') = _ —→⟨ ξ-·ₗ M—↠M₁ ⟩ ·-congₗ M₁—↠M'
+·-congₗ (done _) = done _
+·-congₗ (step _ M—↠M₁ M₁—↠M') = step _ (ξ-·ₗ M—↠M₁) (·-congₗ M₁—↠M')
 
 ·-congᵣ
   : ∀ {Δ Γ A B}
@@ -814,8 +833,8 @@ L ≡⟨ refl ⟩ M-↠N = M-↠N
   → N —↠ N'
   -------------------
   → M · N —↠ M · N'
-·-congᵣ (_ ∎) = _ ∎
-·-congᵣ (_ —→⟨ N—↠N₁ ⟩ N₁—↠N') = _ —→⟨ ξ-·ᵣ N—↠N₁ ⟩ ·-congᵣ N₁—↠N'
+·-congᵣ (done _) = done _
+·-congᵣ (step _ N—↠N₁ N₁—↠N') = step _ (ξ-·ᵣ N—↠N₁) (·-congᵣ N₁—↠N')
 
 ∙-congₗ
   : ∀ {Δ Γ A}
@@ -824,8 +843,8 @@ L ≡⟨ refl ⟩ M-↠N = M-↠N
   → M —↠ M'
     ----------------------
   → M ∙ B —↠ M' ∙ B
-∙-congₗ (_ ∎) = _ ∎
-∙-congₗ (_ —→⟨ M—↠M₁ ⟩ M₁—↠M') = _ —→⟨ ξ-∙ₗ M—↠M₁ ⟩ ∙-congₗ M₁—↠M'
+∙-congₗ (done _) = done _
+∙-congₗ (step _ M—↠M₁ M₁—↠M') = step _ (ξ-∙ₗ M—↠M₁) (∙-congₗ M₁—↠M')
 
 Λ-cong
   : ∀ {Δ Γ A}
@@ -833,8 +852,8 @@ L ≡⟨ refl ⟩ M-↠N = M-↠N
   → M —↠ M'
     ----------------------
   → Λ M —↠ Λ M'
-Λ-cong  (_ ∎) = _ ∎
-Λ-cong (_ —→⟨ M—↠M₁ ⟩ M₁—↠M') = _ —→⟨ ξ-Λ M—↠M₁ ⟩ Λ-cong M₁—↠M'
+Λ-cong  (done _) = done _
+Λ-cong (step _ M—↠M₁ M₁—↠M') = step _ (ξ-Λ M—↠M₁) (Λ-cong M₁—↠M')
 
 ƛ-cong
   : ∀ {Δ Γ A B}
@@ -842,8 +861,8 @@ L ≡⟨ refl ⟩ M-↠N = M-↠N
   → M —↠ M'
     ----------------------
   → ƛ M —↠ ƛ M'
-ƛ-cong  (_ ∎) = _ ∎
-ƛ-cong (_ —→⟨ M—↠M₁ ⟩ M₁—↠M') = _ —→⟨ ξ-ƛ M—↠M₁ ⟩ ƛ-cong M₁—↠M'
+ƛ-cong  (done _) = done _
+ƛ-cong (step _ M—↠M₁ M₁—↠M') = step _ (ξ-ƛ M—↠M₁) (ƛ-cong M₁—↠M')
 
 -- }}}
 
