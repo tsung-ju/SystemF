@@ -3,6 +3,8 @@ module SelfInterpreter where
 open import Relation.Binary.PropositionalEquality as P using (_≡_; module ≡-Reasoning)
 open import Function
 open import SystemF
+open import Structures using (ExplicitQuotation)
+open import SystemF.Applicative using (systemF)
 open SystemF public using (drop-argument)
 
 variable
@@ -134,6 +136,40 @@ normal-`quote M = ″ (ƛ normal-`prequote M)
   ∎
   where open —↠-Reasoning
 
+private
+  prequote-ƛ-[id] : (M : Δ ؛ Γ , A ⊢ B) → `prequote (ƛ M) [ `id ] ≡ ƛ (`prequote M [ `id ])
+  prequote-ƛ-[id] M =
+    begin
+      (`prequote (ƛ M)) [ `id ]
+    ≡⟨ P.refl ⟩
+      ƛ subst (exts (Z↦ `id)) (rename swapCtx (`prequote M))
+    ≡⟨ P.sym (P.cong ƛ_ (subst-∘ (exts (Z↦ `id)) swapCtx (`prequote M))) ⟩
+      ƛ subst (λ {A} x → (exts (Z↦ `id) {A} (swapCtx {A = A} x))) (`prequote M)
+    ≡⟨ P.cong ƛ_ (subst-cong lemma (`prequote M)) ⟩
+      ƛ subst (Z↦ `id) (`prequote M)
+    ∎
+    where
+      open ≡-Reasoning
+
+      lemma : exts {Γ' = Γ} (Z↦ `id) {A} ∘ swapCtx {B = B} {A = A} ≗ Z↦ `id {A}
+      lemma Z = P.refl
+      lemma (S Z) = P.refl
+      lemma (S (S x)) = P.refl
+
+  prequote-Λ-[id] : (M : Δ ,· ؛ ctxWeaken Γ ⊢ A) → `prequote (Λ M) [ `id ] ≡ Λ (`prequote M [ `id ])
+  prequote-Λ-[id] M =
+    begin
+      (`prequote (Λ M)) [ `id ]
+    ≡⟨ P.cong Λ_ (subst-cong lemma (`prequote M)) ⟩
+      Λ (`prequote M [ `id ])
+    ∎
+    where
+      open ≡-Reasoning
+
+      lemma : exts' (Z↦ (`id {Δ = Δ} {Γ = Γ})) {A} ≗ Z↦ `id {A}
+      lemma Z = P.refl
+      lemma (S x) = exts'-` x
+
 `prequote-[`id] : (M : Δ ؛ Γ ⊢ A) → `prequote M [ `id ] —↠ M
 
 `prequote-[`id] (` x) = ` x ∎
@@ -141,23 +177,13 @@ normal-`quote M = ″ (ƛ normal-`prequote M)
 
 `prequote-[`id] (ƛ M) =
   begin
-    (`prequote (ƛ M)) [ `id ]
-  ≡⟨ P.refl ⟩
-    ƛ subst (exts (Z↦ `id)) (rename swapCtx (`prequote M))
-  ≡⟨ P.sym (P.cong ƛ_ (subst-∘ (exts (Z↦ `id)) swapCtx (`prequote M))) ⟩
-    ƛ subst (λ {A} x → (exts (Z↦ `id) {A} (swapCtx {A = A} x))) (`prequote M)
-  ≡⟨ P.cong ƛ_ (subst-cong lemma (`prequote M)) ⟩
-    ƛ subst (Z↦ `id) (`prequote M)
+    `prequote (ƛ M) [ `id ]
+  ≡⟨ prequote-ƛ-[id] M ⟩
+    ƛ (`prequote M [ `id ])
   —↠⟨ ƛ-cong (`prequote-[`id] M) ⟩
     ƛ M
   ∎
-  where
-    open —↠-Reasoning
-
-    lemma : exts {Γ' = Γ} (Z↦ `id) {A} ∘ swapCtx {B = B} {A = A} ≗ Z↦ `id {A}
-    lemma Z = P.refl
-    lemma (S Z) = P.refl
-    lemma (S (S x)) = P.refl
+  where open —↠-Reasoning
 
 `prequote-[`id] (_·_ {A = A} {B = B} M N) =
   begin
@@ -175,18 +201,13 @@ normal-`quote M = ″ (ƛ normal-`prequote M)
 
 `prequote-[`id] (Λ M) =
   begin
-    (`prequote (Λ M)) [ `id ]
-  ≡⟨ P.cong Λ_ (subst-cong lemma (`prequote M)) ⟩
+    `prequote (Λ M) [ `id ]
+  ≡⟨ prequote-Λ-[id] M ⟩
     Λ (`prequote M [ `id ])
   —↠⟨ Λ-cong (`prequote-[`id] M) ⟩
     Λ M
   ∎
-  where
-    open —↠-Reasoning
-
-    lemma : exts' (Z↦ (`id {Δ = Δ} {Γ = Γ})) {A} ≗ Z↦ `id {A}
-    lemma Z = P.refl
-    lemma (S x) = exts'-` x
+  where open —↠-Reasoning
 
 `prequote-[`id] (_∙_ {A = A} M B) =
   begin
@@ -212,6 +233,55 @@ normal-`quote M = ″ (ƛ normal-`prequote M)
     M
   ∎
   where open —↠-Reasoning
+
+private
+  -- A guard i [T] has type T ⇒ T, so removing it preserves the type of its argument.
+  data GuardView {Δ : TypeContext} : Type Δ → Set where
+    id-instance : ∀ {T} → GuardView (T ⇒ T)
+    other : ∀ {T} → GuardView T
+
+  guard-view : (f : Δ ؛ Γ ⊢ A) → GuardView A
+  guard-view (_∙_ {A = ` Z ⇒ ` Z} i T) = id-instance
+  guard-view _ = other
+
+  -- Prequotation inserts a guard in the function position of each application.
+  -- Read that position separately so that source applications survive intact.
+  mutual
+    recover : Δ ؛ Γ ⊢ A → Δ ؛ Γ ⊢ A
+    recover (` x) = ` x
+    recover (ƛ M) = ƛ recover M
+    recover (F · M) = recover-head F · recover M
+    recover (Λ M) = Λ recover M
+    recover (F ∙ T) = recover-head F ∙ T
+
+    recover-head : Δ ؛ Γ ⊢ A → Δ ؛ Γ ⊢ A
+    recover-head (g · F) with guard-view g
+    ... | id-instance = recover F
+    ... | other = g · F
+    recover-head F = F
+
+  recover-prequote : (M : Δ ؛ Γ ⊢ A) → recover (`prequote M [ `id ]) ≡ M
+  recover-prequote (` x) = P.refl
+  recover-prequote (ƛ M) = P.trans (P.cong recover (prequote-ƛ-[id] M)) (P.cong ƛ_ (recover-prequote M))
+  recover-prequote (F · M) = P.cong₂ _·_ (recover-prequote F) (recover-prequote M)
+  recover-prequote (Λ M) = P.trans (P.cong recover (prequote-Λ-[id] M)) (P.cong Λ_ (recover-prequote M))
+  recover-prequote (F ∙ T) = P.cong (_∙ T) (recover-prequote F)
+
+  ƛ-injective : {M N : Δ ؛ Γ , A ⊢ B} → ƛ M ≡ ƛ N → M ≡ N
+  ƛ-injective P.refl = P.refl
+
+quote-injective : (M N : Δ ؛ Γ ⊢ A) → `quote M ≡ `quote N → M ≡ N
+quote-injective M N eq =
+  begin
+    M
+  ≡⟨ P.sym (recover-prequote M) ⟩
+    recover (`prequote M [ `id ])
+  ≡⟨ P.cong (λ body → recover (body [ `id ])) (ƛ-injective eq) ⟩
+    recover (`prequote N [ `id ])
+  ≡⟨ recover-prequote N ⟩
+    N
+  ∎
+  where open ≡-Reasoning
 
 ext'-ext-Id
   : (ρ : Rename Δ Γ Γ')
@@ -494,3 +564,14 @@ open-`quote M =
   ∎
   where open —↠-Reasoning
 -- }}}
+
+explicitQuotation : ExplicitQuotation systemF
+explicitQuotation = record
+  { quotation = record
+      { Box = □_; ⌜_⌝ = `quote; quote-injective = quote-injective
+      ; app-code = `K; app-quote = `K-`quote }
+  ; eval-code = `unquote
+  ; dup-code = `4
+  ; eval-quote = `unquote-`quote
+  ; dup-quote = `4-`quote
+  }
