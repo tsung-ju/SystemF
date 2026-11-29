@@ -4,39 +4,42 @@ open import Relation.Binary.PropositionalEquality as P using (_≡_; module ≡-
 open import Function
 open import SystemF
 
-`Id : ∀ {Δ} → Type Δ
+variable
+  Δ : TypeContext
+  Γ Γ' : Context Δ
+  A B C : Type Δ
+
+`Id : Type Δ
 `Id = `∀ (` Z ⇒ ` Z)
 
-□_ : ∀ {Δ} → Type Δ → Type Δ
+□_ : Type Δ → Type Δ
 □ A = `Id ⇒ A
 
-swapCtx : ∀ {Δ Γ B C} → Rename Δ (Γ , B , C) (Γ , C , B)
+swapCtx : Rename Δ (Γ , B , C) (Γ , C , B)
 swapCtx Z = S Z
 swapCtx (S Z) = Z
 swapCtx (S S x) = (S S x)
 
 `prequote
-  : ∀ {Δ Γ A}
-  → Δ ؛ Γ ⊢ A
+  : Δ ؛ Γ ⊢ A
     ------------------------------
   → Δ ؛ Γ , `∀ ((` Z) ⇒ (` Z)) ⊢ A
-`prequote {A} (` x) = ` (S x)
+`prequote (` x) = ` (S x)
 `prequote (ƛ M) = ƛ rename swapCtx (`prequote M)
 `prequote (_·_ {A = A} {B = B} M N) = ((` Z) ∙ (A ⇒ B)) · `prequote M · `prequote N
 `prequote (Λ M) = Λ `prequote M
 `prequote (_∙_ {A = A} M B) = (((` Z) ∙ (`∀ A)) · (`prequote M)) ∙ B
 
 `quote
-  : ∀ {Δ Γ A}
-  → Δ ؛ Γ ⊢ A
+  : Δ ؛ Γ ⊢ A
     -----------
   → Δ ؛ Γ ⊢ □ A
 `quote M = ƛ `prequote M
 
-`id : ∀ {Δ Γ} → Δ ؛ Γ ⊢ `Id
+`id : Δ ؛ Γ ⊢ `Id
 `id = Λ (ƛ ` Z)
 
-`unquote : ∀ {Δ Γ A} → Δ ؛ Γ ⊢ □ A ⇒ A
+`unquote : Δ ؛ Γ ⊢ □ A ⇒ A
 `unquote = ƛ ` Z · `id
 
 -- M : A
@@ -50,48 +53,52 @@ swapCtx (S S x) = (S S x)
 -- = (x A (prequote_x M) (prequote_x N)) [x := Λ A. ƛ e. y A (y (A ⇒ A) (y (∀ X. X ⇒ X) x A) e)]
 -- = prequote_x (M N) [x := Λ A. ƛ e. y A (y (A ⇒ A) (y (∀ X. X ⇒ X) x A) e)]
 
--- The two variables used by the quotation of an application may sit
--- anywhere in the ambient context, including underneath a binder.
-`id₂-at : ∀ {Δ Γ} → Δ ؛ Γ ∋ `Id → Δ ؛ Γ ∋ `Id → Δ ؛ Γ ⊢ `Id
-`id₂-at x y = Λ (ƛ (x' ∙ ` Z ·
-  (x' ∙ (` Z ⇒ ` Z) · ((x' ∙ `Id · y') ∙ ` Z) · ` Z)))
+-- combineId M N = ΛA. λx. M [A] (M [A → A] ((M [Id] N) [A]) x)
+`combineId
+  : Δ ؛ Γ ⊢ `Id
+  → Δ ؛ Γ ⊢ `Id
+    -----------
+  → Δ ؛ Γ ⊢ `Id
+`combineId M N = Λ (ƛ (M' ∙ ` Z · (M' ∙ (` Z ⇒ ` Z) · ((M' ∙ `Id · N') ∙ ` Z) · ` Z)))
   where
-    x' = ` S (∋-map typeWeaken x)
-    y' = ` S (∋-map typeWeaken y)
+    M' = rename S_ (⊢-typeRename S_ M)
+    N' = rename S_ (⊢-typeRename S_ N)
 
-`id₂ : ∀ {Δ Γ} → Δ ؛ Γ , `Id , `Id ⊢ `Id
-`id₂ = `id₂-at (S Z) Z
-
-`4 : ∀ {Δ Γ A} → Δ ؛ Γ ⊢ □ A ⇒ □ (□ A)
-`4 = ƛ ƛ ƛ (` S S Z) · `id₂
+-- 4 = λq. λid. λid′. q (combineId id id′)
+`4
+    ---------------------
+  : Δ ؛ Γ ⊢ □ A ⇒ □ (□ A)
+`4 = ƛ ƛ ƛ (` S S Z) · `combineId (` S Z) (` Z)
 
 -- K = λf. λx. λid. id [A → B] (f id) (x id)
-`K : ∀ {Δ Γ A B} → Δ ؛ Γ ⊢ □ (A ⇒ B) ⇒ □ A ⇒ □ B
+`K
+    -----------------------------
+  : Δ ؛ Γ ⊢ □ (A ⇒ B) ⇒ □ A ⇒ □ B
 `K {A = A} {B = B} = ƛ ƛ ƛ (` Z ∙ (A ⇒ B)) · (` S S Z · ` Z) · (` S Z · ` Z)
 
 -- Properties {{{
 
 rename-preserves-normal
-  : ∀ {Δ Γ Γ' A} {M : Δ ؛ Γ ⊢ A}
-  → (ρ : ∀ {A} → Δ ؛ Γ ∋ A → Δ ؛ Γ' ∋ A)
+  : {M : Δ ؛ Γ ⊢ A}
+  → (ρ : Rename Δ Γ Γ')
   → Normal M
   → Normal (rename ρ M)
 
 rename-preserves-neutral-·
-  : ∀ {Δ Γ Γ' A} {M : Δ ؛ Γ ⊢ A}
-  → (ρ : ∀ {A} → Δ ؛ Γ ∋ A → Δ ؛ Γ' ∋ A)
+  : {M : Δ ؛ Γ ⊢ A}
+  → (ρ : Rename Δ Γ Γ')
   → Neutral-· M
   → Neutral-· (rename ρ M)
 
 rename-preserves-neutral-∙
-  : ∀ {Δ Γ Γ' A} {M : Δ ؛ Γ ⊢ A}
-  → (ρ : ∀ {A} → Δ ؛ Γ ∋ A → Δ ؛ Γ' ∋ A)
+  : {M : Δ ؛ Γ ⊢ A}
+  → (ρ : Rename Δ Γ Γ')
   → Neutral-∙ M
   → Neutral-∙ (rename ρ M)
 
 rename-preserves-neutral-·∙
-  : ∀ {Δ Γ Γ' A} {M : Δ ؛ Γ ⊢ A}
-  → (ρ : ∀ {A} → Δ ؛ Γ ∋ A → Δ ؛ Γ' ∋ A)
+  : {M : Δ ؛ Γ ⊢ A}
+  → (ρ : Rename Δ Γ Γ')
   → Neutral-·∙ M
   → Neutral-·∙ (rename ρ M)
 
@@ -105,18 +112,18 @@ rename-preserves-neutral-·∙ ρ (` x) = ` ρ x
 rename-preserves-neutral-·∙ ρ (M · N) = rename-preserves-neutral-· ρ M · rename-preserves-normal ρ N
 rename-preserves-neutral-·∙ ρ (M ∙ B) = rename-preserves-neutral-∙ ρ M ∙ B
 
-normal-`prequote : ∀ {Δ Γ A} → (M : Δ ؛ Γ ⊢ A) → Normal (`prequote M)
+normal-`prequote : (M : Δ ؛ Γ ⊢ A) → Normal (`prequote M)
 normal-`prequote (` x) = ‴ ` S x
 normal-`prequote (ƛ M) = ″ ƛ rename-preserves-normal swapCtx (normal-`prequote M)
 normal-`prequote (M · N) = ‴ (″ (″ (′ ` Z) ∙ _) · normal-`prequote M) · normal-`prequote N
 normal-`prequote (Λ M) = ′ Λ (normal-`prequote M)
 normal-`prequote (M ∙ B) = ‴ (′ (″ (′ ` Z) ∙ _) · normal-`prequote M) ∙ B
 
-normal-`quote :  ∀ {Δ Γ A} → (M : Δ ؛ Γ ⊢ A) → Normal (`quote M)
+normal-`quote : (M : Δ ؛ Γ ⊢ A) → Normal (`quote M)
 normal-`quote M = ″ (ƛ normal-`prequote M)
 
-`id-∙-· : ∀ {Δ Γ} → (A : Type Δ) → (M : Δ ؛ Γ ⊢ A) → (`id ∙ A) · M —↠ M
-`id-∙-· {Γ = Γ} A M =
+`id-∙-· : (A : Type Δ) → (M : Δ ؛ Γ ⊢ A) → (`id ∙ A) · M —↠ M
+`id-∙-· A M =
   begin
     (`id ∙ A) · M
   —→⟨ ξ-·ₗ β-Λ ⟩
@@ -126,12 +133,12 @@ normal-`quote M = ″ (ƛ normal-`prequote M)
   ∎
   where open —↠-Reasoning
 
-`prequote-[`id] : ∀ {Δ Γ A} → (M : Δ ؛ Γ ⊢ A) → `prequote M [ `id ] —↠ M
+`prequote-[`id] : (M : Δ ؛ Γ ⊢ A) → `prequote M [ `id ] —↠ M
 
 `prequote-[`id] (` x) = ` x ∎
   where open —↠-Reasoning
 
-`prequote-[`id] {Δ} {Γ} (ƛ_ {A = A} {B = B} M) =
+`prequote-[`id] (ƛ M) =
   begin
     (`prequote (ƛ M)) [ `id ]
   ≡⟨ P.refl ⟩
@@ -146,7 +153,7 @@ normal-`quote M = ″ (ƛ normal-`prequote M)
   where
     open —↠-Reasoning
 
-    lemma : ∀ {Γ B} → ∀ {A} → exts {Γ' = Γ} (Z↦ `id) {A} ∘ swapCtx {B = B} {A = A} ≗ Z↦ `id {A}
+    lemma : exts {Γ' = Γ} (Z↦ `id) {A} ∘ swapCtx {B = B} {A = A} ≗ Z↦ `id {A}
     lemma Z = P.refl
     lemma (S Z) = P.refl
     lemma (S (S x)) = P.refl
@@ -176,9 +183,9 @@ normal-`quote M = ″ (ƛ normal-`prequote M)
   where
     open —↠-Reasoning
 
-    lemma : ∀ {Δ Γ} → ∀ {A} → exts' (Z↦ (`id {Δ = Δ} {Γ = Γ})) {A} ≗ Z↦ `id {A}
-    lemma {Γ = Γ} Z = P.refl
-    lemma {Γ = Γ} (S x) = exts'-` x
+    lemma : exts' (Z↦ (`id {Δ = Δ} {Γ = Γ})) {A} ≗ Z↦ `id {A}
+    lemma Z = P.refl
+    lemma (S x) = exts'-` x
 
 `prequote-[`id] (M ∙ B) =
   begin
@@ -192,7 +199,7 @@ normal-`quote M = ″ (ƛ normal-`prequote M)
   ∎
   where open —↠-Reasoning
 
-`unquote-`quote :  ∀ {Δ Γ A} → (M : Δ ؛ Γ ⊢ A) → `unquote · (`quote M) —↠ M
+`unquote-`quote : (M : Δ ؛ Γ ⊢ A) → `unquote · (`quote M) —↠ M
 `unquote-`quote M =
   begin
     `unquote · (`quote M)
@@ -206,12 +213,12 @@ normal-`quote M = ″ (ƛ normal-`prequote M)
   where open —↠-Reasoning
 
 ext'-ext-Id
-  : ∀ {Δ Γ Γ'} (ρ : Rename Δ Γ Γ')
-  → ∀ {A} → ext' (ext {B = `Id} ρ) {A} ≗ ext (ext' ρ)
+  : (ρ : Rename Δ Γ Γ')
+  → ext' (ext {B = `Id} ρ) {A} ≗ ext (ext' ρ)
 ext'-ext-Id ρ Z = P.refl
 ext'-ext-Id ρ (S x) = ext'-S-∘ ρ x
 
-`prequote-rename : ∀ {Δ Γ Γ' A} → (ρ : Rename Δ Γ Γ') → (M : Δ ؛ Γ ⊢ A) → `prequote (rename ρ M) ≡ rename (ext ρ) (`prequote M)
+`prequote-rename : (ρ : Rename Δ Γ Γ') → (M : Δ ؛ Γ ⊢ A) → `prequote (rename ρ M) ≡ rename (ext ρ) (`prequote M)
 `prequote-rename ρ (` x) = P.refl
 `prequote-rename ρ (ƛ M) = P.cong ƛ_ (
   begin
@@ -234,23 +241,23 @@ ext'-ext-Id ρ (S x) = ext'-S-∘ ρ x
 `prequote-rename ρ (_∙_ {A = A} M B) =
   P.cong (λ M' → ((` Z ∙ `∀ A) · M') ∙ B) (`prequote-rename ρ M)
 
-Z↦`id₂ : ∀ {Δ Γ A} → Δ ؛ Γ , `∀ (` Z ⇒ ` Z) ∋ A → Δ ؛ Γ , `∀ (` Z ⇒ ` Z) , `∀ (` Z ⇒ ` Z) ⊢ A
-Z↦`id₂ Z     = `id₂
-Z↦`id₂ (S x) = ` S S x
+Z↦`combineId : Subst Δ (Γ , `Id) (Γ , `Id , `Id)
+Z↦`combineId Z     = `combineId (` S Z) (` Z)
+Z↦`combineId (S x) = ` S S x
 
 instantiate-Id-variable
-  : ∀ {Δ Γ} (A : Type Δ) (x : Δ ؛ Γ ∋ `Id)
+  : (A : Type Δ) (x : Δ ؛ Γ ∋ `Id)
   → ctxSubst-Z↦ₜ-ctxWeaken A (∋-map (typeSubst (Z↦ₜ A)) (∋-map typeWeaken x)) ≡ x
 instantiate-Id-variable A Z = P.refl
 instantiate-Id-variable A (S x) = P.cong S_ (instantiate-Id-variable A x)
 
-`id₂-at-∙-·
-  : ∀ {Δ Γ} (x y : Δ ؛ Γ ∋ `Id) (A : Type Δ) (M : Δ ؛ Γ ⊢ A)
-  → (`id₂-at x y ∙ A) · M —↠
+`combineId-vars-∙-·
+  : (x y : Δ ؛ Γ ∋ `Id) (A : Type Δ) (M : Δ ؛ Γ ⊢ A)
+  → (`combineId (` x) (` y) ∙ A) · M —↠
     (` x) ∙ A · ((` x) ∙ (A ⇒ A) · (((` x) ∙ `Id · ` y) ∙ A) · M)
-`id₂-at-∙-· x y A M =
+`combineId-vars-∙-· x y A M =
   begin
-    (`id₂-at x y ∙ A) · M
+    (`combineId (` x) (` y) ∙ A) · M
   —→⟨ ξ-·ₗ β-Λ ⟩
     _ · M
   —→⟨ β-ƛ ⟩
@@ -261,10 +268,10 @@ instantiate-Id-variable A (S x) = P.cong S_ (instantiate-Id-variable A x)
   ∎
   where open —↠-Reasoning
 
-`id₂-∙-· : ∀ {Δ Γ} → (A : Type Δ) → (M : Δ ؛ Γ , `Id , `Id ⊢ A) → (`id₂ ∙ A) · M —↠ (` S Z) ∙ A · ((` S Z) ∙ (A ⇒ A) · (((` S Z) ∙ (`∀ (` Z ⇒ ` Z)) · (` Z)) ∙ A) · M)
-`id₂-∙-· = `id₂-at-∙-· (S Z) Z
+`combineId-∙-· : (A : Type Δ) → (M : Δ ؛ Γ , `Id , `Id ⊢ A) → (`combineId (` S Z) (` Z) ∙ A) · M —↠ (` S Z) ∙ A · ((` S Z) ∙ (A ⇒ A) · (((` S Z) ∙ (`∀ (` Z ⇒ ` Z)) · (` Z)) ∙ A) · M)
+`combineId-∙-· = `combineId-vars-∙-· (S Z) Z
 
-ext'-swapCtx : ∀ {Δ Γ B C A} → ext' (swapCtx {Δ = Δ} {Γ = Γ} {B = B} {C = C}) {A} ≗ swapCtx
+ext'-swapCtx : ext' (swapCtx {Δ = Δ} {Γ = Γ} {B = B} {C = C}) {A} ≗ swapCtx
 ext'-swapCtx Z = P.refl
 ext'-swapCtx (S Z) = P.refl
 ext'-swapCtx (S S x) =
@@ -279,9 +286,9 @@ ext'-swapCtx (S S x) =
   ∎
   where open ≡-Reasoning
 
-exts'-Z↦`id₂ : ∀ {Δ Γ A} → exts' (Z↦`id₂ {Δ = Δ} {Γ = Γ}) {A} ≗ Z↦`id₂
-exts'-Z↦`id₂ Z = P.refl
-exts'-Z↦`id₂ (S x) =
+exts'-Z↦`combineId : exts' (Z↦`combineId {Δ = Δ} {Γ = Γ}) {A} ≗ Z↦`combineId
+exts'-Z↦`combineId Z = P.refl
+exts'-Z↦`combineId (S x) =
   begin
     exts' (λ x → ` S S x) x
   ≡⟨ exts'-`-∘ (λ x → S S x) x ⟩
@@ -295,47 +302,46 @@ exts'-Z↦`id₂ (S x) =
   ∎
   where open ≡-Reasoning
 
-quoteSubst : ∀ {Δ Γ Γ'} → Rename Δ (Γ , `Id , `Id) Γ' → Subst Δ (Γ , `Id) Γ'
-quoteSubst ρ Z = `id₂-at (ρ Z) (ρ (S Z))
+quoteSubst : Rename Δ (Γ , `Id , `Id) Γ' → Subst Δ (Γ , `Id) Γ'
+quoteSubst ρ Z = `combineId (` ρ Z) (` ρ (S Z))
 quoteSubst ρ (S x) = ` ρ (S S x)
 
 quote-under-ƛ
-  : ∀ {Δ Γ Γ' A}
-  → Rename Δ (Γ , `Id , `Id) Γ'
+  : Rename Δ (Γ , `Id , `Id) Γ'
   → Rename Δ (Γ , A , `Id , `Id) (Γ' , A)
 quote-under-ƛ ρ = ext ρ ∘ swapCtx ∘ ext swapCtx
 
-rename-id₂-at
-  : ∀ {Δ Γ Γ'} (ρ : Rename Δ Γ Γ') (x y : Δ ؛ Γ ∋ `Id)
-  → rename ρ (`id₂-at x y) ≡ `id₂-at (ρ x) (ρ y)
-rename-id₂-at ρ x y rewrite ext'-typeWeaken ρ x | ext'-typeWeaken ρ y = P.refl
+rename-combineId-vars
+  : (ρ : Rename Δ Γ Γ') (x y : Δ ؛ Γ ∋ `Id)
+  → rename ρ (`combineId (` x) (` y)) ≡ `combineId (` ρ x) (` ρ y)
+rename-combineId-vars ρ x y rewrite ext'-typeWeaken ρ x | ext'-typeWeaken ρ y = P.refl
 
-weaken-under-Λ : ∀ {Δ Γ} (z : Δ ؛ Γ ∋ `Id) →
+weaken-under-Λ : (z : Δ ؛ Γ ∋ `Id) →
   ctxWeaken-ctxRename S_ (∋-map (typeRename (typeExt S_)) (∋-map typeWeaken z))
   ≡ ∋-map typeWeaken (∋-map typeWeaken z)
 weaken-under-Λ Z = P.refl
 weaken-under-Λ (S z) = P.cong S_ (weaken-under-Λ z)
 
-weaken-id₂-at
-  : ∀ {Δ Γ} (x y : Δ ؛ Γ ∋ `Id)
-  → ⊢-typeRename S_ (`id₂-at x y) ≡ `id₂-at (∋-map typeWeaken x) (∋-map typeWeaken y)
-weaken-id₂-at x y rewrite weaken-under-Λ x | weaken-under-Λ y = P.refl
+weaken-combineId-vars
+  : (x y : Δ ؛ Γ ∋ `Id)
+  → ⊢-typeRename S_ (`combineId (` x) (` y)) ≡ `combineId (` ∋-map typeWeaken x) (` ∋-map typeWeaken y)
+weaken-combineId-vars x y rewrite weaken-under-Λ x | weaken-under-Λ y = P.refl
 
 quoteSubst-ƛ
-  : ∀ {Δ Γ Γ' A} (ρ : Rename Δ (Γ , `Id , `Id) Γ')
-  → ∀ {B} → exts (quoteSubst ρ) ∘ swapCtx {B = A} {A = B} ≗ quoteSubst (quote-under-ƛ ρ)
-quoteSubst-ƛ ρ Z = rename-id₂-at S_ (ρ Z) (ρ (S Z))
+  : (ρ : Rename Δ (Γ , `Id , `Id) Γ')
+  → exts (quoteSubst ρ) ∘ swapCtx {B = A} {A = B} ≗ quoteSubst (quote-under-ƛ ρ)
+quoteSubst-ƛ ρ Z = rename-combineId-vars S_ (ρ Z) (ρ (S Z))
 quoteSubst-ƛ ρ (S Z) = P.refl
 quoteSubst-ƛ ρ (S S x) = P.refl
 
 quoteSubst-Λ
-  : ∀ {Δ Γ Γ'} (ρ : Rename Δ (Γ , `Id , `Id) Γ')
-  → ∀ {A} → exts' (quoteSubst ρ) {A} ≗ quoteSubst (ext' ρ)
-quoteSubst-Λ ρ Z = weaken-id₂-at (ρ Z) (ρ (S Z))
+  : (ρ : Rename Δ (Γ , `Id , `Id) Γ')
+  → exts' (quoteSubst ρ) {A} ≗ quoteSubst (ext' ρ)
+quoteSubst-Λ ρ Z = weaken-combineId-vars (ρ Z) (ρ (S Z))
 quoteSubst-Λ ρ (S x) = exts'-`-∘ (λ y → ρ (S S y)) x
 
 double-prequote-ƛ
-  : ∀ {Δ Γ Γ' A B} (ρ : Rename Δ (Γ , `Id , `Id) Γ') (M : Δ ؛ Γ , A ⊢ B)
+  : (ρ : Rename Δ (Γ , `Id , `Id) Γ') (M : Δ ؛ Γ , A ⊢ B)
   → rename ρ (`prequote (`prequote (ƛ M))) ≡ ƛ rename (quote-under-ƛ ρ) (`prequote (`prequote M))
 double-prequote-ƛ ρ M = P.cong ƛ_ (
   begin
@@ -349,23 +355,25 @@ double-prequote-ƛ ρ M = P.cong ƛ_ (
   ∎)
   where open ≡-Reasoning
 
-substitute-id₂
-  : ∀ {Δ Γ A} (N : Δ ؛ Γ , `Id ⊢ A)
-  → rename (ext S_) (rename (ext S_) N) [ `id₂ ] ≡ subst Z↦`id₂ N
-substitute-id₂ N =
+substitute-combineId
+  : (N : Δ ؛ Γ , `Id ⊢ A)
+  → rename (ext S_) (rename (ext S_) N) [ `combineId (` S Z) (` Z) ] ≡ subst Z↦`combineId N
+substitute-combineId N =
   begin
-    subst (Z↦ `id₂) (rename (ext S_) (rename (ext S_) N))
-  ≡⟨ P.sym (subst-∘ (Z↦ `id₂) (ext S_) (rename (ext S_) N)) ⟩
-    subst (Z↦ `id₂ ∘ ext S_) (rename (ext S_) N)
-  ≡⟨ P.sym (subst-∘ (Z↦ `id₂ ∘ ext S_) (ext S_) N) ⟩
-    subst (Z↦ `id₂ ∘ ext S_ ∘ ext S_) N
+    subst σ (rename (ext S_) (rename (ext S_) N))
+  ≡⟨ P.sym (subst-∘ σ (ext S_) (rename (ext S_) N)) ⟩
+    subst (σ ∘ ext S_) (rename (ext S_) N)
+  ≡⟨ P.sym (subst-∘ (σ ∘ ext S_) (ext S_) N) ⟩
+    subst (σ ∘ ext S_ ∘ ext S_) N
   ≡⟨ subst-cong (λ { Z → P.refl ; (S _) → P.refl }) N ⟩
-    subst Z↦`id₂ N
+    subst Z↦`combineId N
   ∎
-  where open ≡-Reasoning
+  where
+    open ≡-Reasoning
+    σ = Z↦ (`combineId (` S Z) (` Z))
 
 prequote-reduces
-  : ∀ {Δ Γ Γ' A} (ρ : Rename Δ (Γ , `Id , `Id) Γ') (M : Δ ؛ Γ ⊢ A)
+  : (ρ : Rename Δ (Γ , `Id , `Id) Γ') (M : Δ ؛ Γ ⊢ A)
   → subst (quoteSubst ρ) (`prequote M) —↠ rename ρ (`prequote (`prequote M))
 prequote-reduces ρ (` x) = _ ∎
   where open —↠-Reasoning
@@ -389,7 +397,7 @@ prequote-reduces ρ (_·_ {A = A} {B = B} M N) =
     _
   —↠⟨ ·-congᵣ (prequote-reduces ρ N) ⟩
     _
-  —↠⟨ ·-congₗ (`id₂-at-∙-· (ρ Z) (ρ (S Z)) (A ⇒ B) _) ⟩
+  —↠⟨ ·-congₗ (`combineId-vars-∙-· (ρ Z) (ρ (S Z)) (A ⇒ B) _) ⟩
     rename ρ (`prequote (`prequote (M · N)))
   ∎
   where open —↠-Reasoning
@@ -407,15 +415,15 @@ prequote-reduces ρ (_∙_ {A = A} M B) =
     subst (quoteSubst ρ) (`prequote (M ∙ B))
   —↠⟨ ∙-congₗ (·-congᵣ (prequote-reduces ρ M)) ⟩
     _
-  —↠⟨ ∙-congₗ (`id₂-at-∙-· (ρ Z) (ρ (S Z)) (`∀ A) _) ⟩
+  —↠⟨ ∙-congₗ (`combineId-vars-∙-· (ρ Z) (ρ (S Z)) (`∀ A) _) ⟩
     rename ρ (`prequote (`prequote (M ∙ B)))
   ∎
   where open —↠-Reasoning
 
-`prequote-[`id₂] : ∀ {Δ Γ A} → (M : Δ ؛ Γ ⊢ A) → subst Z↦`id₂ (`prequote M) —↠ rename swapCtx (`prequote (`prequote M))
-`prequote-[`id₂] M =
+`prequote-[`combineId] : (M : Δ ؛ Γ ⊢ A) → subst Z↦`combineId (`prequote M) —↠ rename swapCtx (`prequote (`prequote M))
+`prequote-[`combineId] M =
   begin
-    subst Z↦`id₂ (`prequote M)
+    subst Z↦`combineId (`prequote M)
   ≡⟨ subst-cong (λ { Z → P.refl ; (S _) → P.refl }) (`prequote M) ⟩
     subst (quoteSubst swapCtx) (`prequote M)
   —↠⟨ prequote-reduces swapCtx M ⟩
@@ -423,17 +431,17 @@ prequote-reduces ρ (_∙_ {A = A} M B) =
   ∎
   where open —↠-Reasoning
 
-`4-`quote : ∀ {Δ Γ A} → (M : Δ ؛ Γ ⊢ A) → `4 · `quote M —↠ `quote (`quote M)
+`4-`quote : (M : Δ ؛ Γ ⊢ A) → `4 · `quote M —↠ `quote (`quote M)
 `4-`quote M =
   begin
     `4 · `quote M
   —→⟨ β-ƛ ⟩
-    ƛ ƛ rename S_ (rename S_ (`quote M)) · `id₂
+    ƛ ƛ rename S_ (rename S_ (`quote M)) · `combineId (` S Z) (` Z)
   —→⟨ ξ-ƛ (ξ-ƛ β-ƛ) ⟩
-    ƛ ƛ rename (ext S_) (rename (ext S_) (`prequote M)) [ `id₂ ]
-  ≡⟨ P.cong ƛ_ (P.cong ƛ_ (substitute-id₂ (`prequote M))) ⟩
-    ƛ ƛ subst Z↦`id₂ (`prequote M)
-  —↠⟨ ƛ-cong (ƛ-cong (`prequote-[`id₂] M)) ⟩
+    ƛ ƛ rename (ext S_) (rename (ext S_) (`prequote M)) [ `combineId (` S Z) (` Z) ]
+  ≡⟨ P.cong ƛ_ (P.cong ƛ_ (substitute-combineId (`prequote M))) ⟩
+    ƛ ƛ subst Z↦`combineId (`prequote M)
+  —↠⟨ ƛ-cong (ƛ-cong (`prequote-[`combineId] M)) ⟩
     ƛ ƛ rename swapCtx (`prequote (`prequote M))
   ≡⟨ P.refl ⟩
     `quote (`quote M)
@@ -442,7 +450,7 @@ prequote-reduces ρ (_∙_ {A = A} M B) =
 
 -- Substituting the second argument of K drops its binder beneath the
 -- quotation variable. The first argument stays weakened by that variable.
-drop-argument : ∀ {Δ Γ A B C} (N : Δ ؛ Γ ⊢ A) (M : Δ ؛ Γ ⊢ B)
+drop-argument : (N : Δ ؛ Γ ⊢ A) (M : Δ ؛ Γ ⊢ B)
   → subst (exts {B = C} (Z↦ N)) (rename S_ (rename S_ M)) ≡ rename S_ M
 drop-argument {C = C} N M =
   begin
@@ -461,7 +469,7 @@ drop-argument {C = C} N M =
     σ = exts {B = C} (Z↦ N)
 
 -- Apply a quotation to the fresh quotation variable.
-open-`quote : ∀ {Δ Γ A} (M : Δ ؛ Γ ⊢ A)
+open-`quote : (M : Δ ؛ Γ ⊢ A)
   → rename S_ (`quote M) · ` Z —↠ `prequote M
 open-`quote M =
   begin
@@ -477,7 +485,7 @@ open-`quote M =
   ∎
   where open —↠-Reasoning
 
-`K-`quote : ∀ {Δ Γ A B} (M : Δ ؛ Γ ⊢ A ⇒ B) (N : Δ ؛ Γ ⊢ A)
+`K-`quote : (M : Δ ؛ Γ ⊢ A ⇒ B) (N : Δ ؛ Γ ⊢ A)
   → `K · `quote M · `quote N —↠ `quote (M · N)
 `K-`quote {A = A} {B = B} M N =
   begin
