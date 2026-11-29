@@ -274,3 +274,10 @@ module Interpretation (atoms : ℕ → Object) where
   section-steps : ∀ {A} {p r : H.⊢ A} → p H.—↠ r → denote p ≃ denote r
   section-steps {A} H.done n x = At.refl (asm ⟦ A ⟧) n
   section-steps {A} (H.step h rs) n x = At.trans (asm ⟦ A ⟧) n (section-step h n x) (section-steps rs n x)
+
+  section-conversion : ∀ {A} {p r : H.⊢ A} → p H.≈ r → denote p ≃ denote r
+  section-conversion {A} H.same n x = At.refl (asm ⟦ A ⟧) n
+  section-conversion {A} (H.forward h e) n x =
+    At.trans (asm ⟦ A ⟧) n (section-step h n x) (section-conversion e n x)
+  section-conversion {A} (H.backward h e) n x =
+    At.trans (asm ⟦ A ⟧) n (At.sym (asm ⟦ A ⟧) n (section-step h n x)) (section-conversion e n x)

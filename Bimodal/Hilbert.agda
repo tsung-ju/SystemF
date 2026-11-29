@@ -5,30 +5,46 @@ open import Data.Empty using (⊥)
 
 private variable A B C : Ty
 
+-- The type parameters belong to the literal syntax of a primitive.
+data Primitive : Ty → Set where
+  const : Primitive (A ⇒ B ⇒ A)
+  distribute : Primitive ((A ⇒ B ⇒ C) ⇒ (A ⇒ B) ⇒ A ⇒ C)
+  one : Primitive ⊤
+  pair′ : Primitive (A ⇒ B ⇒ A × B)
+  first : Primitive (A × B ⇒ A)
+  second : Primitive (A × B ⇒ B)
+  modal-K : (q : Mode) → Primitive (Box q (A ⇒ B) ⇒ Box q A ⇒ Box q B)
+  evaluate : Primitive (⊠ A ⇒ A)
+  duplicate : Primitive (⊠ A ⇒ ⊠ (⊠ A))
+  -- igfix produces a name when given the name of a program.
+  lob : Primitive (□ (□ A ⇒ A) ⇒ □ A)
+  forget′ : Primitive (⊠ A ⇒ □ A)
+  box-code′ : Primitive (□ A ⇒ ⊠ (□ A))
+  code-box′ : Primitive (□ A ⇒ □ (⊠ A))
+
 -- Derivations are closed. Necessitation quotes the particular derivation.
 infix 3 ⊢_
 infixl 8 _·_
 data ⊢_ : Ty → Set where
-  k : ⊢ A ⇒ B ⇒ A
-  s : ⊢ (A ⇒ B ⇒ C) ⇒ (A ⇒ B) ⇒ A ⇒ C
-  unit : ⊢ ⊤
-  pair : ⊢ A ⇒ B ⇒ A × B
-  fst : ⊢ A × B ⇒ A
-  snd : ⊢ A × B ⇒ B
-
-  K : (q : Mode) → ⊢ Box q (A ⇒ B) ⇒ Box q A ⇒ Box q B
-  eval : ⊢ ⊠ A ⇒ A
-  four-E : ⊢ ⊠ A ⇒ ⊠ (⊠ A)
-  -- igfix produces a name when given the name of a program.
-  löb : ⊢ □ (□ A ⇒ A) ⇒ □ A
-  forget : ⊢ ⊠ A ⇒ □ A
-  box-code : ⊢ □ A ⇒ ⊠ (□ A)
-  code-box : ⊢ □ A ⇒ □ (⊠ A)
-
+  prim : Primitive A → ⊢ A
   _·_ : ⊢ A ⇒ B → ⊢ A → ⊢ B
   nec : (q : Mode) → ⊢ A → ⊢ Box q A
   -- gfix runs a closed program on the name of its own fixed point.
   fix : (⊢ □ A ⇒ A) → ⊢ A
+
+pattern k {A} {B} = prim (const {A} {B})
+pattern s {A} {B} {C} = prim (distribute {A} {B} {C})
+pattern unit = prim one
+pattern pair {A} {B} = prim (pair′ {A} {B})
+pattern fst {A} {B} = prim (first {A} {B})
+pattern snd {A} {B} = prim (second {A} {B})
+pattern K {A} {B} q = prim (modal-K {A} {B} q)
+pattern eval {A} = prim (evaluate {A})
+pattern four-E {A} = prim (duplicate {A})
+pattern löb {A} = prim (lob {A})
+pattern forget {A} = prim (forget′ {A})
+pattern box-code {A} = prim (box-code′ {A})
+pattern code-box {A} = prim (code-box′ {A})
 
 -- Applications compute on either side. A quotation records its exact proof.
 infix 3 _—→_ _—↠_
@@ -68,6 +84,16 @@ app₂* (step h r) = step (ξ-app₂ h) (app₂* r)
 
 Irreducible : ⊢ A → Set
 Irreducible t = ∀ {u} → t —→ u → ⊥
+
+-- Conversion is a finite zigzag of the reduction rules above.
+infix 3 _≈_
+data _≈_ {A} : ⊢ A → ⊢ A → Set where
+  same : ∀ {t} → t ≈ t
+  forward : ∀ {t u v} → t —→ u → u ≈ v → t ≈ v
+  backward : ∀ {t u v} → u —→ t → u ≈ v → t ≈ v
+
+id : ⊢ A ⇒ A
+id {A} = s · k · k {B = A}
 
 compose : ⊢ B ⇒ C → ⊢ A ⇒ B → ⊢ A ⇒ C
 compose g f = s · (k · g) · f

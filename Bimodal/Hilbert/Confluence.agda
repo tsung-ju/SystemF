@@ -171,3 +171,15 @@ confluence (step h l) r with strip (parallel h) r
 unique-normal-form : ∀ {t u v : ⊢ A} → t —↠ u → t —↠ v → Irreducible u → Irreducible v → u ≡ v
 unique-normal-form l r nu nv with confluence l r
 ... | _ , a , b = trans (irreducible-reduct nu a) (sym (irreducible-reduct nv b))
+
+church-rosser : ∀ {t u : ⊢ A} → t ≈ u → Σ _ λ w → (t —↠ w) ×ₚ (u —↠ w)
+church-rosser same = _ , done , done
+church-rosser (forward h e) with church-rosser e
+... | w , l , r = w , step h l , r
+church-rosser (backward h e) with church-rosser e
+... | _ , l , r with confluence (step h done) l
+...   | w , a , b = w , a , trans* r b
+
+convertible-irreducibles : ∀ {t u : ⊢ A} → t ≈ u → Irreducible t → Irreducible u → t ≡ u
+convertible-irreducibles e nt nu with church-rosser e
+... | _ , l , r = trans (irreducible-reduct nt l) (sym (irreducible-reduct nu r))
