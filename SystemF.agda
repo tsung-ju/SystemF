@@ -675,6 +675,13 @@ exts'-` x =
   ∎
   where open ≡-Reasoning
 
+subst-` : ∀ {Δ Γ A} (M : Δ ؛ Γ ⊢ A) → subst `_ M ≡ M
+subst-` (` x) = refl
+subst-` (ƛ M) = cong ƛ_ (trans (subst-cong (λ { Z → refl ; (S _) → refl }) M) (subst-` M))
+subst-` (M · N) = cong₂ _·_ (subst-` M) (subst-` N)
+subst-` (Λ M) = cong Λ_ (trans (subst-cong exts'-` M) (subst-` M))
+subst-` (M ∙ B) = cong (_∙ B) (subst-` M)
+
 exts'-typeWeaken : ∀ {Δ Γ Γ'} → (σ : Subst Δ Γ Γ') → ∀ {A} → exts' σ ∘ ∋-map typeWeaken ≗  ⊢-typeRename S_ ∘ σ {A}
 exts'-typeWeaken σ Z = refl
 exts'-typeWeaken σ (S x) = exts'-typeWeaken (σ ∘ S_) x

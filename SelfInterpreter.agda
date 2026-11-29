@@ -65,6 +65,10 @@ swapCtx (S S x) = (S S x)
 `4 : ∀ {Δ Γ A} → Δ ؛ Γ ⊢ □ A ⇒ □ (□ A)
 `4 = ƛ ƛ ƛ (` S S Z) · `id₂
 
+-- K = λf. λx. λid. id [A → B] (f id) (x id)
+`K : ∀ {Δ Γ A B} → Δ ؛ Γ ⊢ □ (A ⇒ B) ⇒ □ A ⇒ □ B
+`K {A = A} {B = B} = ƛ ƛ ƛ (` Z ∙ (A ⇒ B)) · (` S S Z · ` Z) · (` S Z · ` Z)
+
 -- Properties {{{
 
 rename-preserves-normal
@@ -433,6 +437,62 @@ prequote-reduces ρ (_∙_ {A = A} M B) =
     ƛ ƛ rename swapCtx (`prequote (`prequote M))
   ≡⟨ P.refl ⟩
     `quote (`quote M)
+  ∎
+  where open —↠-Reasoning
+
+-- Substituting the second argument of K drops its binder beneath the
+-- quotation variable. The first argument stays weakened by that variable.
+drop-argument : ∀ {Δ Γ A B C} (N : Δ ؛ Γ ⊢ A) (M : Δ ؛ Γ ⊢ B)
+  → subst (exts {B = C} (Z↦ N)) (rename S_ (rename S_ M)) ≡ rename S_ M
+drop-argument {C = C} N M =
+  begin
+    subst σ (rename S_ (rename S_ M))
+  ≡⟨ P.sym (subst-∘ σ S_ (rename S_ M)) ⟩
+    subst (σ ∘ S_) (rename S_ M)
+  ≡⟨ P.sym (subst-∘ (σ ∘ S_) S_ M) ⟩
+    subst (λ x → ` S x) M
+  ≡⟨ subst-∘ `_ S_ M ⟩
+    subst `_ (rename S_ M)
+  ≡⟨ subst-` (rename S_ M) ⟩
+    rename S_ M
+  ∎
+  where
+    open ≡-Reasoning
+    σ = exts {B = C} (Z↦ N)
+
+-- Apply a quotation to the fresh quotation variable.
+open-`quote : ∀ {Δ Γ A} (M : Δ ؛ Γ ⊢ A)
+  → rename S_ (`quote M) · ` Z —↠ `prequote M
+open-`quote M =
+  begin
+    rename S_ (`quote M) · ` Z
+  —→⟨ β-ƛ ⟩
+    rename (ext S_) (`prequote M) [ ` Z ]
+  ≡⟨ P.sym (subst-∘ (Z↦ (` Z)) (ext S_) (`prequote M)) ⟩
+    subst (Z↦ (` Z) ∘ ext S_) (`prequote M)
+  ≡⟨ subst-cong (λ { Z → P.refl ; (S _) → P.refl }) (`prequote M) ⟩
+    subst `_ (`prequote M)
+  ≡⟨ subst-` (`prequote M) ⟩
+    `prequote M
+  ∎
+  where open —↠-Reasoning
+
+`K-`quote : ∀ {Δ Γ A B} (M : Δ ؛ Γ ⊢ A ⇒ B) (N : Δ ؛ Γ ⊢ A)
+  → `K · `quote M · `quote N —↠ `quote (M · N)
+`K-`quote {A = A} {B = B} M N =
+  begin
+    `K · `quote M · `quote N
+  —→⟨ ξ-·ₗ β-ƛ ⟩
+    (ƛ ƛ (` Z ∙ (A ⇒ B)) · (rename S_ (rename S_ (`quote M)) · ` Z) · (` S Z · ` Z)) · `quote N
+  —→⟨ β-ƛ ⟩
+    _
+  ≡⟨ P.cong (λ f → ƛ (` Z ∙ (A ⇒ B)) · (f · ` Z) · (rename S_ (`quote N) · ` Z))
+            (drop-argument (`quote N) (`quote M)) ⟩
+    ƛ (` Z ∙ (A ⇒ B)) · (rename S_ (`quote M) · ` Z) · (rename S_ (`quote N) · ` Z)
+  —↠⟨ ƛ-cong (·-congₗ (·-congᵣ (open-`quote M))) ⟩
+    ƛ (` Z ∙ (A ⇒ B)) · `prequote M · (rename S_ (`quote N) · ` Z)
+  —↠⟨ ƛ-cong (·-congᵣ (open-`quote N)) ⟩
+    `quote (M · N)
   ∎
   where open —↠-Reasoning
 -- }}}
