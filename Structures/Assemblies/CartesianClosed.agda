@@ -53,24 +53,28 @@ tracks π₂ n = proj₂
 real-pair : ∀ n {m u x y} → Real X n m x → Real Y n u y → Real (X ×ᵃ Y) n (P.pair m u) (x ,ₚ y)
 real-pair {X = X} {Y = Y} n {m} {u} r t = expand X n (P.fst-β m u) r ,ₚ expand Y n (P.snd-β m u) t
 
+-- Computational content of pairing, shared by tracking and compilation.
+pair-program-β : (f : X ⟶ Y) (g : X ⟶ Z) (m : Tm _) →
+  s · compose P.pack (tracker f) · tracker g · m —↠ P.pair (tracker f · m) (tracker g · m)
+pair-program-β f g m =
+  begin
+    s · compose P.pack (tracker f) · tracker g · m
+  —↠⟨ s-β (compose P.pack (tracker f)) (tracker g) m ⟩
+    compose P.pack (tracker f) · m · (tracker g · m)
+  —↠⟨ ·-congₗ (compose-β P.pack (tracker f) m) ⟩
+    P.pack · (tracker f · m) · (tracker g · m)
+  —↠⟨ P.pack-β (tracker f · m) (tracker g · m) ⟩
+    P.pair (tracker f · m) (tracker g · m)
+  ∎
+
 pairing : X ⟶ Y → X ⟶ Z → X ⟶ (Y ×ᵃ Z)
 map (pairing f g) n x = map f n x ,ₚ map g n x
 respects (pairing f g) n e = respects f n e ,ₚ respects g n e
 natural (pairing f g) n x = natural f n x ,ₚ natural g n x
 tracker (pairing f g) = s · compose P.pack (tracker f) · tracker g
 tracks (pairing {Y = Y} {Z = Z} f g) n {m} r =
-  expand (Y ×ᵃ Z) n reduction (real-pair {X = Y} {Y = Z} n (tracks f n r) (tracks g n r))
-  where
-    reduction =
-      begin
-        s · compose P.pack (tracker f) · tracker g · m
-      —↠⟨ s-β (compose P.pack (tracker f)) (tracker g) m ⟩
-        compose P.pack (tracker f) · m · (tracker g · m)
-      —↠⟨ ·-congₗ (compose-β P.pack (tracker f) m) ⟩
-        P.pack · (tracker f · m) · (tracker g · m)
-      —↠⟨ P.pack-β (tracker f · m) (tracker g · m) ⟩
-        P.pair (tracker f · m) (tracker g · m)
-      ∎
+  expand (Y ×ᵃ Z) n (pair-program-β f g m)
+    (real-pair {X = Y} {Y = Z} n (tracks f n r) (tracks g n r))
 
 pairing-cong : ∀ {A B D} {X : Assembly A} {Y : Assembly B} {Z : Assembly D}
   {f f′ : X ⟶ Y} {g g′ : X ⟶ Z} → f ≃ f′ → g ≃ g′ → pairing f g ≃ pairing f′ g′
@@ -96,26 +100,28 @@ tracks (evaluation {X = X} {Y = Y}) n {p} {f ,ₚ x} (t ,ₚ r) =
   expand Y n (s-β P.fst P.snd p) (Implication.apply-real X Y f t r)
 
 module Curry {A B D} {X : Assembly A} {Y : Assembly B} {Z : Assembly D} (f : (X ×ᵃ Y) ⟶ Z) where
+  program-β : (m : Tm A) (u : Tm B) →
+    compose (s · (const · tracker f)) P.pack · m · u —↠ tracker f · P.pair m u
+  program-β m u =
+    begin
+      compose (s · (const · tracker f)) P.pack · m · u
+    —↠⟨ ·-congₗ (compose-β (s · (const · tracker f)) P.pack m) ⟩
+      s · (const · tracker f) · (P.pack · m) · u
+    —↠⟨ s-β (const · tracker f) (P.pack · m) u ⟩
+      const · tracker f · u · (P.pack · m · u)
+    —↠⟨ ·-congₗ (const-β (tracker f) u) ⟩
+      tracker f · (P.pack · m · u)
+    —↠⟨ ·-congᵣ (P.pack-β m u) ⟩
+      tracker f · P.pair m u
+    ∎
+
   binary : Binary X Y Z
   run binary n x y = map f n (x ,ₚ y)
   resp₂ binary n e d = respects f n (e ,ₚ d)
   natural₂ binary n x y = natural f n (x ,ₚ y)
   program₂ binary = compose (s · (const · tracker f)) P.pack
   tracks₂ binary n {m} {u} r t =
-    expand Z n reduction (tracks f n (real-pair {X = X} {Y = Y} n r t))
-    where
-      reduction =
-        begin
-          compose (s · (const · tracker f)) P.pack · m · u
-        —↠⟨ ·-congₗ (compose-β (s · (const · tracker f)) P.pack m) ⟩
-          s · (const · tracker f) · (P.pack · m) · u
-        —↠⟨ s-β (const · tracker f) (P.pack · m) u ⟩
-          const · tracker f · u · (P.pack · m · u)
-        —↠⟨ ·-congₗ (const-β (tracker f) u) ⟩
-          tracker f · (P.pack · m · u)
-        —↠⟨ ·-congᵣ (P.pack-β m u) ⟩
-          tracker f · P.pair m u
-        ∎
+    expand Z n (program-β m u) (tracks f n (real-pair {X = X} {Y = Y} n r t))
 
   curry : X ⟶ (Y ⇒ᵃ Z)
   curry = Abstraction.curry binary
