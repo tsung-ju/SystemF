@@ -11,6 +11,20 @@ module Combinators where
 
   open F public using () renaming (cancel to cancel-weaken)
 
+  compose : ∀ {A B D} → Closed (B F.⇒ D) → Closed (A F.⇒ B) → Closed (A F.⇒ D)
+  compose g f = ƛ rename S_ g · (rename S_ f · ` Z)
+
+  compose-β : ∀ {A B D} (g : Closed (B F.⇒ D)) (f : Closed (A F.⇒ B)) (x : Closed A)
+    → compose g f · x —↠ g · (f · x)
+  compose-β g f x =
+    begin
+      compose g f · x
+    —→⟨ β-ƛ ⟩
+      (rename S_ g [ x ]) · ((rename S_ f [ x ]) · x)
+    ≡⟨ P.cong₂ (λ g′ f′ → g′ · (f′ · x)) (cancel-weaken g x) (cancel-weaken f x) ⟩
+      g · (f · x)
+    ∎
+
   k-β : ∀ {A B} (M : Closed A) (N : Closed B) → (ƛ ƛ ` S Z) · M · N —↠ M
   k-β M N =
     begin

@@ -123,13 +123,30 @@ K-quote M N =
     `quote (M · N)
   ∎
 
--- Given (e,c), quote both fields twice and assemble the same Church pair.
-four-expr : (A : Type ∅) → Expr ε (Fields A ⇛ term (⊠ (⊠ A)))
-four-expr A = lam (construct (exec-pair ∙ˢ (dup ∙ˢ first x₀) ∙ˢ (tree-quote ∙ˢ second x₀))
-  (code-pair ∙ˢ (global Guard.guard-program ∙ˢ second x₀) ∙ˢ (quote-tree-code ∙ˢ second x₀)))
+tree-quote : ∀ {G} → Expr G (tree ⇛ term (E.□ C.Code))
+tree-quote = constant (λ t → E.`quote (C.encode t)) I.quote-tree
+  (λ {u} {t} h → begin
+     I.quote-tree · u
+   —↠⟨ ·-congᵣ h ⟩
+     I.quote-tree · C.encode t
+   —↠⟨ I.quote-tree-β t ⟩
+     E.`quote (C.encode t)
+   ∎)
+
+quote-tree-code : ∀ {G} → Expr G (tree ⇛ tree)
+quote-tree-code = constant (λ t → C.term-tree (C.encode t)) C.quote-code
+  (λ {u} {t} h → begin
+     C.quote-code · u
+   —↠⟨ ·-congᵣ h ⟩
+     C.quote-code · C.encode t
+   —↠⟨ C.quote-encode t ⟩
+     C.⌜ C.encode t ⌝
+   ∎)
+
+-- Build the syntax of the combined quotation from the syntax of its input.
+quote-syntax : (A : Type ∅) → Expr G tree → Expr G tree
+quote-syntax A t = code-pair ∙ˢ (global Guard.guard-program ∙ˢ t) ∙ˢ (quote-tree-code ∙ˢ t)
   where
-    exec-pair : ∀ {G} → Expr G (term (E.□ (E.□ A)) ⇛ term (E.□ C.Code) ⇛ term (E.□ (⊠ A)))
-    exec-pair = constant (λ e c → QuotedPair.quotePair · e · c) QuotedPair.quotePair (λ r s → apply-both (done _) r s)
     patternA = QuotedPair.pair-pattern (E.□ A) C.Code
     code-pair : ∀ {G} → Expr G (tree ⇛ tree ⇛ tree)
     code-pair = constant (λ e c → C.fill patternA (C.choose e c)) (C.binary patternA)
@@ -140,26 +157,22 @@ four-expr A = lam (construct (exec-pair ∙ˢ (dup ∙ˢ first x₀) ∙ˢ (tree
        —↠⟨ C.binary-β patternA l t ⟩
          C.encode (C.fill patternA (C.choose l t))
        ∎)
+
+quote-syntax-correct : (M : Closed A) → denote (lam (quote-syntax A x₀)) (C.term-tree M) ≡ C.term-tree (`quote M)
+quote-syntax-correct {A} M = Eq.trans
+  (Eq.cong (λ t → C.fill patternA (C.choose t (C.term-tree C.⌜ M ⌝))) (Guard.guard-syntax M))
+  (Eq.sym (QuotedPair.pair-tree (E.`quote M) C.⌜ M ⌝))
+  where patternA = QuotedPair.pair-pattern (E.□ A) C.Code
+
+-- Given (e,c), quote both fields twice and assemble the same Church pair.
+four-expr : (A : Type ∅) → Expr ε (Fields A ⇛ term (⊠ (⊠ A)))
+four-expr A = lam (construct (exec-pair ∙ˢ (dup ∙ˢ first x₀) ∙ˢ (tree-quote ∙ˢ second x₀))
+  (quote-syntax A (second x₀)))
+  where
+    exec-pair : ∀ {G} → Expr G (term (E.□ (E.□ A)) ⇛ term (E.□ C.Code) ⇛ term (E.□ (⊠ A)))
+    exec-pair = constant (λ e c → QuotedPair.quotePair · e · c) QuotedPair.quotePair (λ r s → apply-both (done _) r s)
     dup : ∀ {G} → Expr G (term (E.□ A) ⇛ term (E.□ (E.□ A)))
     dup = constant (E.`4 ·_) E.`4 ·-congᵣ
-    tree-quote : ∀ {G} → Expr G (tree ⇛ term (E.□ C.Code))
-    tree-quote = constant (λ t → E.`quote (C.encode t)) I.quote-tree
-      (λ {u} {t} h → begin
-         I.quote-tree · u
-       —↠⟨ ·-congᵣ h ⟩
-         I.quote-tree · C.encode t
-       —↠⟨ I.quote-tree-β t ⟩
-         E.`quote (C.encode t)
-       ∎)
-    quote-tree-code : ∀ {G} → Expr G (tree ⇛ tree)
-    quote-tree-code = constant (λ t → C.term-tree (C.encode t)) C.quote-code
-      (λ {u} {t} h → begin
-         C.quote-code · u
-       —↠⟨ ·-congᵣ h ⟩
-         C.quote-code · C.encode t
-       —↠⟨ C.quote-encode t ⟩
-         C.⌜ C.encode t ⌝
-       ∎)
 
 `4 : Closed (⊠ A ⇒ ⊠ (⊠ A))
 `4 {A} = program (four-expr A)
@@ -174,17 +187,13 @@ four-quote {A} M =
     Pair.pack · (QuotedPair.quotePair · E.`quote (E.`quote M) · E.`quote C.⌜ M ⌝) · C.encode pair-tree
   —↠⟨ ·-congₗ (·-congᵣ (QuotedPair.quotePair-β (E.`quote M) C.⌜ M ⌝)) ⟩
     Pair.pack · E.`quote (`quote M) · C.encode pair-tree
-  ≡⟨ Eq.cong (λ t → Pair.pack · E.`quote (`quote M) · C.encode t) syntax-tree ⟩
+  ≡⟨ Eq.cong (λ t → Pair.pack · E.`quote (`quote M) · C.encode t) (quote-syntax-correct M) ⟩
     Pair.pack · E.`quote (`quote M) · C.⌜ `quote M ⌝
   —↠⟨ Pair.pack-β (E.`quote (`quote M)) C.⌜ `quote M ⌝ ⟩
     `quote (`quote M)
   ∎
   where
-    patternA = QuotedPair.pair-pattern (E.□ A) C.Code
-    pair-tree = C.fill patternA (C.choose (Guard.analyze-guard (C.term-tree M)) (C.term-tree C.⌜ M ⌝))
-    syntax-tree : pair-tree ≡ C.term-tree (`quote M)
-    syntax-tree = Eq.trans (Eq.cong (λ t → C.fill patternA (C.choose t (C.term-tree C.⌜ M ⌝))) (Guard.guard-syntax M))
-      (Eq.sym (QuotedPair.pair-tree (E.`quote M) C.⌜ M ⌝))
+    pair-tree = denote (lam (quote-syntax A x₀)) (C.term-tree M)
 
 encoding : Encoding systemF
 encoding = record
