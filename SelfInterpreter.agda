@@ -3,6 +3,7 @@ module SelfInterpreter where
 open import Relation.Binary.PropositionalEquality as P using (_≡_; module ≡-Reasoning)
 open import Function
 open import SystemF
+open SystemF public using (drop-argument)
 
 variable
   Δ : TypeContext
@@ -161,7 +162,7 @@ normal-`quote M = ″ (ƛ normal-`prequote M)
 `prequote-[`id] (_·_ {A = A} {B = B} M N) =
   begin
     (`prequote (M · N)) [ `id ]
-  —↠⟨ _ ∎ ⟩
+  ≡⟨⟩
     (`id ∙ (A ⇒ B)) · (`prequote M [ Λ ƛ ` Z ]) · (`prequote N [ Λ ƛ ` Z ])
   —↠⟨ ·-congᵣ (`prequote-[`id] N) ⟩
     (`id ∙ (A ⇒ B)) · (`prequote M [ Λ ƛ ` Z ]) · N
@@ -187,12 +188,12 @@ normal-`quote M = ″ (ƛ normal-`prequote M)
     lemma Z = P.refl
     lemma (S x) = exts'-` x
 
-`prequote-[`id] (M ∙ B) =
+`prequote-[`id] (_∙_ {A = A} M B) =
   begin
     (`prequote (M  ∙ B)) [ `id ]
-  —↠⟨ _ ∎ ⟩
-    ((`id ∙ (`∀ _)) · (`prequote M) [ `id ]) ∙ B
-  —↠⟨ ∙-congₗ (`id-∙-· (`∀ _) (`prequote M [ `id ])) ⟩
+  ≡⟨⟩
+    ((`id ∙ (`∀ A)) · (`prequote M) [ `id ]) ∙ B
+  —↠⟨ ∙-congₗ (`id-∙-· (`∀ A) (`prequote M [ `id ])) ⟩
     ((`prequote M) [ `id ]) ∙ B
   —↠⟨ ∙-congₗ (`prequote-[`id] M) ⟩
     M ∙ B
@@ -259,14 +260,18 @@ instantiate-Id-variable A (S x) = P.cong S_ (instantiate-Id-variable A x)
   begin
     (`combineId (` x) (` y) ∙ A) · M
   —→⟨ ξ-·ₗ β-Λ ⟩
-    _ · M
+    (ƛ (` S x′ ∙ A) · ((` S x′ ∙ (A ⇒ A)) · ((` S x′ ∙ `Id · ` S y′) ∙ A) · ` Z)) · M
   —→⟨ β-ƛ ⟩
-    _
+    (` x′ ∙ A) · ((` x′ ∙ (A ⇒ A)) · ((` x′ ∙ `Id · ` y′) ∙ A) · M)
   ≡⟨ P.cong₂ (λ x' y' → (` x') ∙ A · ((` x') ∙ (A ⇒ A) · (((` x') ∙ `Id · ` y') ∙ A) · M))
                (instantiate-Id-variable A x) (instantiate-Id-variable A y) ⟩
     (` x) ∙ A · ((` x) ∙ (A ⇒ A) · (((` x) ∙ `Id · ` y) ∙ A) · M)
   ∎
-  where open —↠-Reasoning
+  where
+    open —↠-Reasoning
+    instantiate = λ x → ctxSubst-Z↦ₜ-ctxWeaken A (∋-map (typeSubst (Z↦ₜ A)) (∋-map typeWeaken x))
+    x′ = instantiate x
+    y′ = instantiate y
 
 `combineId-∙-· : (A : Type Δ) → (M : Δ ؛ Γ , `Id , `Id ⊢ A) → (`combineId (` S Z) (` Z) ∙ A) · M —↠ (` S Z) ∙ A · ((` S Z) ∙ (A ⇒ A) · (((` S Z) ∙ (`∀ (` Z ⇒ ` Z)) · (` Z)) ∙ A) · M)
 `combineId-∙-· = `combineId-vars-∙-· (S Z) Z
@@ -375,7 +380,7 @@ substitute-combineId N =
 prequote-reduces
   : (ρ : Rename Δ (Γ , `Id , `Id) Γ') (M : Δ ؛ Γ ⊢ A)
   → subst (quoteSubst ρ) (`prequote M) —↠ rename ρ (`prequote (`prequote M))
-prequote-reduces ρ (` x) = _ ∎
+prequote-reduces ρ (` x) = ` ρ (S S x) ∎
   where open —↠-Reasoning
 prequote-reduces ρ (ƛ M) =
   begin
@@ -394,13 +399,17 @@ prequote-reduces ρ (_·_ {A = A} {B = B} M N) =
   begin
     subst (quoteSubst ρ) (`prequote (M · N))
   —↠⟨ ·-congₗ (·-congᵣ (prequote-reduces ρ M)) ⟩
-    _
+    (guard ∙ (A ⇒ B)) · M′ · subst (quoteSubst ρ) (`prequote N)
   —↠⟨ ·-congᵣ (prequote-reduces ρ N) ⟩
-    _
+    (guard ∙ (A ⇒ B)) · M′ · N′
   —↠⟨ ·-congₗ (`combineId-vars-∙-· (ρ Z) (ρ (S Z)) (A ⇒ B) _) ⟩
     rename ρ (`prequote (`prequote (M · N)))
   ∎
-  where open —↠-Reasoning
+  where
+    open —↠-Reasoning
+    guard = `combineId (` ρ Z) (` ρ (S Z))
+    M′ = rename ρ (`prequote (`prequote M))
+    N′ = rename ρ (`prequote (`prequote N))
 prequote-reduces ρ (Λ M) =
   begin
     subst (quoteSubst ρ) (`prequote (Λ M))
@@ -414,7 +423,7 @@ prequote-reduces ρ (_∙_ {A = A} M B) =
   begin
     subst (quoteSubst ρ) (`prequote (M ∙ B))
   —↠⟨ ∙-congₗ (·-congᵣ (prequote-reduces ρ M)) ⟩
-    _
+    ((`combineId (` ρ Z) (` ρ (S Z)) ∙ (`∀ A)) · rename ρ (`prequote (`prequote M))) ∙ B
   —↠⟨ ∙-congₗ (`combineId-vars-∙-· (ρ Z) (ρ (S Z)) (`∀ A) _) ⟩
     rename ρ (`prequote (`prequote (M ∙ B)))
   ∎
@@ -448,26 +457,6 @@ prequote-reduces ρ (_∙_ {A = A} M B) =
   ∎
   where open —↠-Reasoning
 
--- Substituting the second argument of K drops its binder beneath the
--- quotation variable. The first argument stays weakened by that variable.
-drop-argument : (N : Δ ؛ Γ ⊢ A) (M : Δ ؛ Γ ⊢ B)
-  → subst (exts {B = C} (Z↦ N)) (rename S_ (rename S_ M)) ≡ rename S_ M
-drop-argument {C = C} N M =
-  begin
-    subst σ (rename S_ (rename S_ M))
-  ≡⟨ P.sym (subst-∘ σ S_ (rename S_ M)) ⟩
-    subst (σ ∘ S_) (rename S_ M)
-  ≡⟨ P.sym (subst-∘ (σ ∘ S_) S_ M) ⟩
-    subst (λ x → ` S x) M
-  ≡⟨ subst-∘ `_ S_ M ⟩
-    subst `_ (rename S_ M)
-  ≡⟨ subst-` (rename S_ M) ⟩
-    rename S_ M
-  ∎
-  where
-    open ≡-Reasoning
-    σ = exts {B = C} (Z↦ N)
-
 -- Apply a quotation to the fresh quotation variable.
 open-`quote : (M : Δ ؛ Γ ⊢ A)
   → rename S_ (`quote M) · ` Z —↠ `prequote M
@@ -493,7 +482,8 @@ open-`quote M =
   —→⟨ ξ-·ₗ β-ƛ ⟩
     (ƛ ƛ (` Z ∙ (A ⇒ B)) · (rename S_ (rename S_ (`quote M)) · ` Z) · (` S Z · ` Z)) · `quote N
   —→⟨ β-ƛ ⟩
-    _
+    ƛ (` Z ∙ (A ⇒ B)) · (subst (exts (Z↦ (`quote N))) (rename S_ (rename S_ (`quote M))) · ` Z)
+                       · (rename S_ (`quote N) · ` Z)
   ≡⟨ P.cong (λ f → ƛ (` Z ∙ (A ⇒ B)) · (f · ` Z) · (rename S_ (`quote N) · ` Z))
             (drop-argument (`quote N) (`quote M)) ⟩
     ƛ (` Z ∙ (A ⇒ B)) · (rename S_ (`quote M) · ` Z) · (rename S_ (`quote N) · ` Z)

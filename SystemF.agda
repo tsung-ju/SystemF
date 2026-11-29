@@ -2,6 +2,7 @@ module SystemF where
 
 open import Relation.Binary.PropositionalEquality as P using (_≡_; refl; sym; trans; cong; cong₂; module ≡-Reasoning)
 open import Function
+import Relation.Binary.Reasoning.Syntax as Reasoning
 open import Data.Empty
 open import Data.Product using (∃-syntax) renaming (_,_ to ⟨_,_⟩)
 
@@ -456,6 +457,9 @@ data _؛_⊢_ : (Δ : TypeContext) → Context Δ → Type Δ → Set where
     → (B : Type Δ)
       ---------------
     → Δ ؛ Γ ⊢ A [ B ]ₜ
+Closed : Type ∅ → Set
+Closed = _؛_⊢_ ∅ ∅
+
 -- }}}
 
 -- Term Substitution {{{
@@ -721,6 +725,28 @@ subst-∘ σ ρ (Λ M) =
   where open ≡-Reasoning
 subst-∘ σ ρ (M ∙ B) = cong (_∙ B) (subst-∘ σ ρ M)
 
+cancel : ∀ {Δ Γ A B} (M : Δ ؛ Γ ⊢ A) (N : Δ ؛ Γ ⊢ B) → rename S_ M [ N ] ≡ M
+cancel M N = P.trans (P.sym (subst-∘ (Z↦ N) S_ M)) (subst-` M)
+
+-- Under a fresh binder, substituting for an unused argument cancels one weakening.
+drop-argument : ∀ {Δ Γ A B C} (N : Δ ؛ Γ ⊢ A) (M : Δ ؛ Γ ⊢ B)
+  → subst (exts {B = C} (Z↦ N)) (rename S_ (rename S_ M)) ≡ rename S_ M
+drop-argument {C = C} N M =
+  begin
+    subst σ (rename S_ (rename S_ M))
+  ≡⟨ P.sym (subst-∘ σ S_ (rename S_ M)) ⟩
+    subst (σ ∘ S_) (rename S_ M)
+  ≡⟨ P.sym (subst-∘ (σ ∘ S_) S_ M) ⟩
+    subst (λ x → ` S x) M
+  ≡⟨ subst-∘ `_ S_ M ⟩
+    subst `_ (rename S_ M)
+  ≡⟨ subst-` (rename S_ M) ⟩
+    rename S_ M
+  ∎
+  where
+    open ≡-Reasoning
+    σ = exts {B = C} (Z↦ N)
+
 -- }}}
 
 -- }}}
@@ -793,35 +819,25 @@ data _—↠_ : ∀ {Δ Γ A} → (Δ ؛ Γ ⊢ A) → (Δ ؛ Γ ⊢ A) → Set 
       ------
     → L —↠ N
 
+—↠-trans : ∀ {Δ Γ A} {L M N : Δ ؛ Γ ⊢ A} → L —↠ M → M —↠ N → L —↠ N
+—↠-trans (done _) q = q
+—↠-trans (step L p ps) q = step L p (—↠-trans ps q)
+
 module —↠-Reasoning where
-  open _—↠_ public using () renaming
-    ( done to infix 3 _∎
-    ; step to infixr 2 _—→⟨_⟩_
-    )
+  module _ {Δ Γ A} where
+    private
+      R = _—↠_ {Δ} {Γ} {A}
 
-  infix  1 begin_
-  infixr 2 _—↠⟨_⟩_ _≡⟨_⟩_
+    open Reasoning.begin-syntax R id public
+    open Reasoning.≡-noncomputing-syntax R public using (step-≡-⟩; step-≡-∣; step-≡-⟨)
+    open Reasoning.end-syntax R (done _) public
 
-  begin_ : ∀ {Δ Γ A} {M N : Δ ؛ Γ ⊢ A}
-    → M —↠ N
-      ------
-    → M —↠ N
-  begin M—↠N = M—↠N
-
-  _—↠⟨_⟩_ : ∀ {Δ Γ A} (L : Δ ؛ Γ ⊢ A) {M N : Δ ؛ Γ ⊢ A}
-    → L —↠ M
-    → M —↠ N
-      ------
-    → L —↠ N
-  L —↠⟨ _ ∎ ⟩ M-↠N = M-↠N
-  L —↠⟨ _ —→⟨ L—→L' ⟩ L'—↠M ⟩ M-↠N = L —→⟨ L—→L' ⟩ _ —↠⟨ L'—↠M ⟩ M-↠N
-
-  _≡⟨_⟩_ : ∀ {Δ Γ A} (L : Δ ؛ Γ ⊢ A) {M N : Δ ؛ Γ ⊢ A}
-    → L ≡ M
-    → M —↠ N
-      ------
-    → L —↠ N
-  L ≡⟨ refl ⟩ M-↠N = M-↠N
+    -- Use the standard library's forward steps with the arrows of System F.
+    infixr 2 step-—→ step-—↠
+    step-—→ = Reasoning.forward R R (step _)
+    step-—↠ = Reasoning.forward R R —↠-trans
+    syntax step-—→ L tail one  = L —→⟨ one ⟩ tail
+    syntax step-—↠ L tail many = L —↠⟨ many ⟩ tail
 
 ·-congₗ
   : ∀ {Δ Γ A B}
@@ -973,6 +989,10 @@ neutral-·∙-soundness ((′ ()) ∙ B) ⟨ _ , β-Λ ⟩
 neutral-·∙-soundness (M · N) ⟨ _ , ξ-·ₗ M—→M' ⟩ = neutral-·-soundness M ⟨ _ , M—→M' ⟩
 neutral-·∙-soundness (M · N) ⟨ _ , ξ-·ᵣ N—→N' ⟩ = normal-soundness N ⟨ _ , N—→N' ⟩
 neutral-·∙-soundness ((″ ()) · N) ⟨ _ , β-ƛ ⟩
+
+normal-reduct : ∀ {Δ Γ A} {m n : Δ ؛ Γ ⊢ A} → Normal m → m —↠ n → m ≡ n
+normal-reduct nf (done _) = refl
+normal-reduct nf (step _ r _) = ⊥-elim (normal-soundness nf ⟨ _ , r ⟩)
 
 normal-completeness
   : ∀ {Δ Γ A} {M : Δ ؛ Γ ⊢ A}

@@ -22,10 +22,17 @@ IsEvaluator {A} e = (m : Closed A) → e · ⌜ m ⌝ —↠ m
 -- endomorphism at any type where an evaluator exists.
 eval⇒fixpoint : ∀ {A} (e : Closed (Code ⇒ A)) → IsEvaluator e → (f : Closed (A ⇒ A))
   → Sigma (Closed A) (λ m → m —↠ f · m)
-eval⇒fixpoint e evaluates f = m , (
-  m —↠⟨ gfix-spec d ⟩ _ —→⟨ β-ƛ ⟩
-  _ ≡⟨ P.cong₂ (λ f′ e′ → f′ · (e′ · ⌜ m ⌝)) (cancel f ⌜ m ⌝) (cancel e ⌜ m ⌝) ⟩
-  ·-congᵣ (evaluates m))
+eval⇒fixpoint e evaluates f = m , (begin
+    m
+  —↠⟨ gfix-spec d ⟩
+    d · ⌜ m ⌝
+  —→⟨ β-ƛ ⟩
+    (rename S_ f [ ⌜ m ⌝ ]) · ((rename S_ e [ ⌜ m ⌝ ]) · ⌜ m ⌝)
+  ≡⟨ P.cong₂ (λ f′ e′ → f′ · (e′ · ⌜ m ⌝)) (cancel f ⌜ m ⌝) (cancel e ⌜ m ⌝) ⟩
+    f · (e · ⌜ m ⌝)
+  —↠⟨ ·-congᵣ (evaluates m) ⟩
+    f · m
+  ∎)
   where
     open —↠-Reasoning
     d = ƛ rename S_ f · (rename S_ e · ` Z)
