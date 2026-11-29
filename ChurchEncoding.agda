@@ -1,5 +1,8 @@
 module ChurchEncoding where
 
+import Structures
+open import SystemF.Applicative using (systemF)
+
 -- Intensional fixed points for closed System F terms, following
 -- https://github.com/L-TChen/ModalTypeTheory/blob/a4d3cf67236716fa324daa3e5a929f38a33c39e9/src/SystemT/GodelNumbering.agda
 
@@ -195,3 +198,11 @@ quine-quotes-itself =
   —→⟨ β-ƛ ⟩
     ⌜ quine ⌝
   ∎
+
+quotation : Structures.Quotation systemF
+quotation = record
+  { Box = □_; ⌜_⌝ = ⌜_⌝; quote-injective = quote-injective
+  ; app-code = app-code; app-quote = app-quote }
+
+fixedPoints : Structures.IntensionalFixedPoints quotation
+fixedPoints = record { gfix = gfix; unfold = gfix-spec; igfix = igfix; igfix-quote = igfix-quote }

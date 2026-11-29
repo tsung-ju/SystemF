@@ -1,5 +1,7 @@
 module CombinedQuotation.Interactions where
 
+open import Structures using (ExplicitQuotation; QuotationConversions; module InteractionPrograms)
+
 open import SystemF
 open —↠-Reasoning
 open import Relation.Binary.PropositionalEquality as Eq using (_≡_; refl; cong; cong₂; trans)
@@ -49,6 +51,17 @@ code-box-β {A} M =
   ≡⟨ cong encode (Q.quote-syntax-correct M) ⟩
     ⌜ Q.`quote M ⌝
   ∎
+
+conversions : QuotationConversions (ExplicitQuotation.quotation Q.explicitQuotation) C.quotation
+conversions = record
+  { forget = Q.forget; box-code = box-code; code-box = code-box
+  ; forget-quote = Q.forget-quote
+  ; box-code-quote = λ {A} m → box-code-β A (C.term-tree m)
+  ; code-box-quote = code-box-β }
+
+open InteractionPrograms Q.explicitQuotation C.quotation conversions public
+  using (unquote-under-code; unquote-under-code-β; unquote-payload; swap-⊠□; swap-⊠□-reduces; swap-⊠□-β;
+         defer-unquote; defer-unquote-β)
 
 -- □ ⊠ A → □ A on canonical quotations. Read the second field of the
 -- quoted pair, then read the tree represented by its Church-encoded body.
@@ -105,24 +118,6 @@ read-code-box {A} M =
     ⌜ M ⌝
   ∎
 
--- For arbitrary P : ⊠ A, generate the application of unquote inside □.
-unquote-under-code : (A : Type ∅) → Closed (□ (⊠ A) ⇒ □ A)
-unquote-under-code A = C.app-code · ⌜ Q.`unquote {A} ⌝
-
-unquote-under-code-β : (P : Closed (⊠ A))
-  → unquote-under-code A · ⌜ P ⌝ —↠ ⌜ Q.`unquote · P ⌝
-unquote-under-code-β P = C.app-quote Q.`unquote P
-
-unquote-payload : (P : Closed (⊠ A)) (M : Closed A) → P —↠ Q.`quote M → Q.`unquote · P —↠ M
-unquote-payload P M h =
-  begin
-    Q.`unquote · P
-  —↠⟨ ·-congᵣ h ⟩
-    Q.`unquote · Q.`quote M
-  —↠⟨ Q.unquote-quote M ⟩
-    M
-  ∎
-
 private
   import SystemF.Applicative as Applicative
   open Applicative.Combinators using (compose; compose-β)
@@ -130,29 +125,6 @@ private
   no-eval-through : ∀ {A B} (f : Closed (Code ⇒ B)) (g : Closed (B ⇒ A))
     → ((M : Closed A) → g · (f · ⌜ M ⌝) —↠ M) → ⊥
   no-eval-through f g h = no-eval (compose g f) λ M → —↠-trans (compose-β g f ⌜ M ⌝) (h M)
-
--- Interchange the order of the two quotations on closed canonical inputs.
-swap-⊠□ : (A : Type ∅) → Closed (⊠ (□ A) ⇒ □ (⊠ A))
-swap-⊠□ A = compose (code-box A) Q.`unquote
-
--- Both layers may compute before reaching their respective quotations.
-swap-⊠□-reduces : (M : Closed A) {q : Closed (⊠ (□ A))} {c : Closed (□ A)}
-  → q —↠ Q.`quote c → c —↠ ⌜ M ⌝ → swap-⊠□ A · q —↠ ⌜ Q.`quote M ⌝
-swap-⊠□-reduces {A} M {q} {c} outer inner =
-  begin
-    swap-⊠□ A · q
-  —↠⟨ compose-β (code-box A) Q.`unquote q ⟩
-    code-box A · (Q.`unquote · q)
-  —↠⟨ ·-congᵣ (unquote-payload q c outer) ⟩
-    code-box A · c
-  —↠⟨ ·-congᵣ inner ⟩
-    code-box A · ⌜ M ⌝
-  —↠⟨ code-box-β M ⟩
-    ⌜ Q.`quote M ⌝
-  ∎
-
-swap-⊠□-β : (M : Closed A) → swap-⊠□ A · Q.`quote ⌜ M ⌝ —↠ ⌜ Q.`quote M ⌝
-swap-⊠□-β M = swap-⊠□-reduces M (done _) (done _)
 
 swap-□⊠ : (A : Type ∅) → Closed (□ (⊠ A) ⇒ ⊠ (□ A))
 swap-□⊠ A = compose (box-code A) (read-box A)
@@ -167,22 +139,6 @@ swap-□⊠-β {A} M =
     box-code A · ⌜ M ⌝
   —↠⟨ box-code-β A (C.term-tree M) ⟩
     Q.`quote ⌜ M ⌝
-  ∎
-
--- For an arbitrary quoted program P, keep its unquotation inside the generated code.
-defer-unquote : (A : Type ∅) → Closed (□ (⊠ A) ⇒ ⊠ (□ A))
-defer-unquote A = compose (box-code A) (unquote-under-code A)
-
-defer-unquote-β : (P : Closed (⊠ A)) → defer-unquote A · ⌜ P ⌝ —↠ Q.`quote ⌜ Q.`unquote · P ⌝
-defer-unquote-β {A} P =
-  begin
-    defer-unquote A · ⌜ P ⌝
-  —↠⟨ compose-β (box-code A) (unquote-under-code A) ⌜ P ⌝ ⟩
-    box-code A · (unquote-under-code A · ⌜ P ⌝)
-  —↠⟨ ·-congᵣ (unquote-under-code-β P) ⟩
-    box-code A · ⌜ Q.`unquote · P ⌝
-  —↠⟨ box-code-β A (C.term-tree (Q.`unquote · P)) ⟩
-    Q.`quote ⌜ Q.`unquote · P ⌝
   ∎
 
 -- P = (λx. Q(M)) id. The discarded argument is the subtree inspected by read-box.

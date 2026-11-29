@@ -1,6 +1,8 @@
 module SystemF.Product where
 
 open import SystemF
+open import SystemF.Applicative using (systemF)
+open import Structures using (Products)
 open —↠-Reasoning
 open import Relation.Binary.PropositionalEquality as P using (_≡_; refl; cong; cong₂; sym; trans)
 import SystemF.SyntaxTree as Syntax
@@ -164,3 +166,8 @@ snd-β m n =
   —→⟨ β-ƛ ⟩
     n
   ∎
+
+products : Products systemF
+products = record
+  { _×_ = _×_; pair = pair; pack = pack; fst = fst; snd = snd
+  ; pack-β = pack-β; fst-β = fst-β; snd-β = snd-β }

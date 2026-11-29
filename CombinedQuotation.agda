@@ -12,7 +12,7 @@ import QuotationInteractions as I
 import CombinedQuotation.Guard as Guard
 import CombinedQuotation.Pair as QuotedPair
 open import CombinedQuotation.Programs
-open import Structures using (Encoding)
+open import Structures using (ExplicitQuotation)
 open import SystemF.Applicative using (systemF)
 
 variable A B : Type ∅
@@ -195,14 +195,13 @@ four-quote {A} M =
   where
     pair-tree = denote (lam (quote-syntax A x₀)) (C.term-tree M)
 
-encoding : Encoding systemF
-encoding = record
-  { Box = ⊠_
-  ; ⌜_⌝ = `quote
+explicitQuotation : ExplicitQuotation systemF
+explicitQuotation = record
+  { quotation = record
+      { Box = ⊠_; ⌜_⌝ = `quote; quote-injective = quote-injective
+      ; app-code = `K; app-quote = K-quote }
   ; eval-code = `unquote
   ; dup-code = `4
-  ; app-code = `K
   ; eval-quote = unquote-quote
   ; dup-quote = four-quote
-  ; app-quote = K-quote
   }
