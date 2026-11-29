@@ -222,6 +222,17 @@ module Interactions (explicit : ExplicitQuotation Λ) (implicit : Quotation Λ)
       sample : El (⊠ (□ X)) zero
       sample = name I.⌜ m ⌝ (name m tt tt) done
 
+  -- The forward swap discards the outer name q that realises the inner box.
+  no-swap-left-inverse : ∀ {A} {X : Assembly A} (m : Tm A) {q : Tm (I.Box A)}
+    → q —↠ I.⌜ m ⌝ → q Eq.≢ I.⌜ m ⌝
+    → (back : □ (⊠ X) ⟶ ⊠ (□ X)) → back ∘ swap-⊠□ ≃ identity → ⊥
+  no-swap-left-inverse {X = X} m reduces distinct back inverse =
+    distinct (Eq.trans (Eq.sym (proj₁ (inverse zero expanded))) (proj₁ (inverse zero canonical)))
+    where
+      canonical expanded : El (⊠ (□ X)) zero
+      canonical = name I.⌜ m ⌝ (name m tt tt) done
+      expanded = name _ (name m tt tt) reduces
+
   swap-tracker : ∀ {A} {X : Assembly A} → tracker (swap-⊠□ {X = X}) Eq.≡ Programs.swap-⊠□ A
   swap-tracker = Eq.refl
 

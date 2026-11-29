@@ -5,7 +5,7 @@ open import Data.Nat.Base using (zero; suc)
 open import Data.Product using (Σ; proj₁) renaming (_,_ to _,ₚ_)
 open import Data.Unit using (tt)
 import Relation.Binary.PropositionalEquality as Eq
-open import SystemF using (Type; ∅)
+open import SystemF using (Type; ∅; ƛ_; `_; Z; _·_; step; β-ƛ; done)
 open import SystemF.Assemblies public
 open import SystemF.Assemblies.CartesianClosed public
 open import SystemF.Applicative using (systemF)
@@ -30,7 +30,7 @@ private
 open Explicit public using (⊠_; unquoteᵃ; duplicate; explicit-map)
 open Explicit.Necessitation E.`id public
 open Church public using (□_; implicit-map; module Löb; strong-löb→strength; module NoStrength)
-open Interactions public hiding (mixed-löb; no-round-trip; module Necessitation)
+open Interactions public hiding (mixed-löb; no-round-trip; no-swap-left-inverse; module Necessitation)
 open Interactions.Necessitation E.`id public
 
 module Distribution {A B} (X : Assembly A) (Y : Assembly B) where
@@ -71,3 +71,8 @@ module MixedReflection where
   -- Even on this canonical name, the round trip quotes an unquote redex.
   no-round-trip : defer-unquote ∘ swap-⊠□ ≃ identity {X = ⊠ (□ empty)} → ⊥
   no-round-trip = Interactions.no-round-trip {X = empty} (C.encode C.leaf) (λ ())
+
+  no-swap-left-inverse : (back : □ (⊠ empty) ⟶ ⊠ (□ empty)) → back ∘ swap-⊠□ ≃ identity → ⊥
+  no-swap-left-inverse = Interactions.no-swap-left-inverse {X = empty} m
+    {q = (ƛ ` Z) · C.⌜ m ⌝} (step _ β-ƛ (done _)) (λ ())
+    where m = C.encode C.leaf
