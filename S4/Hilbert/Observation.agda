@@ -1,8 +1,7 @@
-module S4.Observation where
+module S4.Hilbert.Observation where
 
-open import S4.Logic
-open import S4.SystemF using (Types; module Target)
-open import Data.Nat.Base using (ℕ)
+open import S4.Hilbert.Logic
+open import S4.Hilbert.SystemF using (Types; module Target)
 open import Data.Product using (_×_; _,_; proj₁; proj₂)
 import Data.Unit.Base as U
 import SystemF as F
@@ -47,14 +46,7 @@ plug hole t = t
 plug (left c x) t = plug c t · x
 plug (right f c) t = f · plug c t
 
-Substitution = ℕ → Formula
-
-instantiate : Substitution → Formula → Formula
-instantiate σ (atom p) = σ p
-instantiate σ ⊤ = ⊤
-instantiate σ (A ⇒ B) = instantiate σ A ⇒ instantiate σ B
-instantiate σ (A ∧ B) = instantiate σ A ∧ instantiate σ B
-instantiate σ (□ A) = □ instantiate σ A
+open Instantiation public
 
 instance-of : (σ : Substitution) → ⊢ A → ⊢ instantiate σ A
 instance-of σ k = k

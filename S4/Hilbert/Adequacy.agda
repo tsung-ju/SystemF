@@ -1,11 +1,11 @@
-module S4.Adequacy where
+module S4.Hilbert.Adequacy where
 
-open import S4.Logic
-open import S4.SystemF using (Types; module Target)
-open import S4.Assemblies using (Assembly; module Interpretation; module _⟶_)
-open import S4.Observation
+open import S4.Hilbert.Logic
+open import S4.Hilbert.SystemF using (Types; module Target)
+open import S4.Hilbert.Assemblies using (Assembly; module Interpretation; module _⟶_)
+open import S4.Hilbert.Observation
 open import Data.Product using (_×_; _,_; proj₁; proj₂)
-import Data.Empty as E
+open import S4.Assemblies using (empty-assembly)
 import Data.Unit.Base as U
 import Relation.Binary.PropositionalEquality as Eq
 open Eq using (_≡_; refl)
@@ -13,12 +13,6 @@ import SystemF as F
 import SelfInterpreter as BP
 
 private variable A B : Formula
-
-private
-  empty-atom : ∀ {X} → Assembly X
-  empty-atom = record
-    { values = Eq.setoid E.⊥ ; Real = λ _ ()
-    ; cover = λ () ; transport = λ { {x = ()} } ; expand = λ { {x = ()} } }
 
 module Model (types : Types) (atoms : ∀ p → Assembly (types p)) where
   open Interpretation types atoms
@@ -83,4 +77,4 @@ assembly⇒contextual t u equal σ types c = Model.observes-equal types atoms (i
   where
     -- The observation depends on the target types alone.
     atoms : ∀ p → Assembly (types p)
-    atoms p = empty-atom
+    atoms p = empty-assembly

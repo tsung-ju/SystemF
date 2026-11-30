@@ -79,6 +79,33 @@ swapCtx (S S x) = (S S x)
   : Δ ؛ Γ ⊢ □ (A ⇒ B) ⇒ □ A ⇒ □ B
 `K {A = A} {B = B} = ƛ ƛ ƛ (` Z ∙ (A ⇒ B)) · (` S S Z · ` Z) · (` S Z · ` Z)
 
+-- Each metavariable x : A has a slot of type □ A in the substitution.
+□Ctx : Context Δ → Context Δ
+□Ctx = ctxMap □_
+
+BoxSubst : (Δ : TypeContext) → Context Δ → Context Δ → Set
+BoxSubst Δ Γ Γ' = Subst Δ (□Ctx Γ) Γ'
+
+-- modal-subst σ q = λi. (q[x := (σ x) i]) i
+-- All replacements open at the same fresh i, preserving guards in the payload.
+modal-subst
+  : BoxSubst Δ Γ Γ'
+  → Δ ؛ Γ  ⊢ □ A
+    ------------
+  → Δ ؛ Γ' ⊢ □ A
+modal-subst σ q = ƛ (subst (λ x → rename S_ (σ (∋-map □_ x)) · ` Z) q · ` Z)
+
+-- Quote every entry of an ordinary simultaneous substitution.
+quote-subst : Subst Δ Γ Γ' → BoxSubst Δ Γ Γ'
+quote-subst {Γ = Γ , _} σ Z = `quote (σ Z)
+quote-subst {Γ = Γ , _} σ (S x) = quote-subst (σ ∘ S_) x
+
+-- With one metavariable the open payload can be passed as a quoted abstraction.
+-- splice = λf. λq. λi. (f i) (q i)
+-- splice ⟨λx. M⟩ ⟨N⟩ ↠ ⟨M[x := N]⟩
+`splice : Δ ؛ Γ ⊢ □ (A ⇒ B) ⇒ □ A ⇒ □ B
+`splice = ƛ ƛ ƛ ((` S S Z · ` Z) · (` S Z · ` Z))
+
 -- Properties {{{
 
 rename-preserves-normal

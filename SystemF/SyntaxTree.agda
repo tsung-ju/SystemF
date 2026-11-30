@@ -269,3 +269,53 @@ ren-tree ρ h (f ∙ T) = cong (tag 4) (cong₂ fork (ren-tree ρ h f) (type-ren
 
 weaken-tree : (m : Closed A) → term-tree (⊢-typeRename S_ m) ≡ term-tree m
 weaken-tree m = trans (sym (view-same _)) (trans (view-ren same S_ m) (ren-tree S_ (λ ()) m))
+
+-- Apply a de Bruijn renaming to the variable leaves of an encoded term.
+-- Type annotations have their own de Bruijn indices and are left intact.
+private
+  read-number : Tree → ℕ
+  read-number leaf = zero
+  read-number (fork _ t) = suc (read-number t)
+
+  read-number-id : ∀ n → read-number (number n) ≡ n
+  read-number-id zero = refl
+  read-number-id (suc n) = cong suc (read-number-id n)
+
+  lift-index : (ℕ → ℕ) → ℕ → ℕ
+  lift-index f zero = zero
+  lift-index f (suc n) = suc (f n)
+
+  rename-tree : (ℕ → ℕ) → Tree → Tree
+  rename-tree f leaf = leaf
+  rename-tree f (fork label payload) with read-number label | payload
+  ... | 0 | n = var-tree (f (read-number n))
+  ... | 1 | fork t m = tag 1 (fork t (rename-tree (lift-index f) m))
+  ... | 2 | fork m n = app-tree (rename-tree f m) (rename-tree f n)
+  ... | 3 | m = tag 3 (rename-tree f m)
+  ... | 4 | fork m t = tag 4 (fork (rename-tree f m) t)
+  ... | _ | t = fork label t
+
+  renamed-view : (a : Action Δ Θ) (ρ : Rename Δ Γ Γ′) (f : ℕ → ℕ) →
+    (∀ {T} x → term-index (ρ {T} x) ≡ f (term-index x)) →
+    (m : Δ ؛ Γ ⊢ A) → view a (rename ρ m) ≡ rename-tree f (view a m)
+  renamed-view a ρ f h (` x) rewrite read-number-id (term-index x) = cong var-tree (h x)
+  renamed-view a ρ f h (ƛ m) = cong (λ b → tag 1 (fork _ b))
+    (renamed-view a (ext ρ) (lift-index f) (λ { Z → refl ; (S x) → cong suc (h x) }) m)
+  renamed-view a ρ f h (m · n) = cong₂ app-tree (renamed-view a ρ f h m) (renamed-view a ρ f h n)
+  renamed-view a ρ f h (Λ m) = cong (tag 3) (renamed-view (under a) (ext' ρ) f (ext′-index ρ f h) m)
+  renamed-view a ρ f h (m ∙ T) = cong (λ b → tag 4 (fork b _)) (renamed-view a ρ f h m)
+
+private
+  instantiate-index : ∀ {Γ : Context Δ} (T : Type Δ) → Keeps (ctxSubst-Z↦ₜ-ctxWeaken {Γ = Γ} T)
+  instantiate-index {Γ = Γ , A} T Z rewrite typeSubst-Z↦ₜ-typeWeaken T A = refl
+  instantiate-index {Γ = Γ , A} T (S x) = cong suc (instantiate-index T x)
+
+  view-instantiate : (T : Type Δ) {Γ : Context Δ} {U : Type (Δ ,·)} (m : Δ ,· ؛ ctxWeaken Γ ⊢ U) →
+    view same (m [[ T ]]) ≡ view (sub (Z↦ₜ T) same) m
+  view-instantiate T m = trans (view-rename same _ (instantiate-index T) _) (view-sub same (Z↦ₜ T) m)
+
+rename-instantiate : (ρ : Rename Δ Γ Γ′) (f : ℕ → ℕ) (h : ∀ {T} x → term-index (ρ {T} x) ≡ f (term-index x)) →
+  ∀ {U} (m : Δ ,· ؛ ctxWeaken Γ ⊢ U) (T : Type Δ) → rename (ext' ρ) m [[ T ]] ≡ rename ρ (m [[ T ]])
+rename-instantiate ρ f h m T = equal-view (trans (view-instantiate T (rename (ext' ρ) m))
+  (trans (renamed-view (sub (Z↦ₜ T) same) (ext' ρ) f (ext′-index ρ f h) m)
+    (sym (trans (renamed-view same ρ f h _) (cong (rename-tree f) (view-instantiate T m))))))

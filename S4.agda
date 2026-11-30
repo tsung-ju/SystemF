@@ -1,5 +1,8 @@
 module S4 where
 
-open import S4.Logic public
-open import S4.SystemF public using (Types; module Target)
-open import S4.Assemblies public using (Assembly; _⟶_; _⇒ᵃ_; □ᵃ; _⊩_; module Interpretation)
+open import S4.Formula public
+import S4.Hilbert
+import S4.DualContext
+
+module Hilbert = S4.Hilbert
+module DualContext = S4.DualContext
