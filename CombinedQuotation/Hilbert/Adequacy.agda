@@ -1,4 +1,4 @@
-module CombinedQuotation.Hilbert.FullAbstraction where
+module CombinedQuotation.Hilbert.Adequacy where
 
 open import Bimodal.Hilbert as H
 open import Bimodal.Hilbert.Instantiation using (instance-of)
@@ -7,9 +7,9 @@ open import Bimodal.Hilbert.ContextualEquivalence using (Context; runtime; hole;
 open import CombinedQuotation.Hilbert using (Object; module Interpretation)
 open import SystemF using (Closed)
 open import Data.Nat.Base using (ℕ; zero)
-open import Data.Product using (proj₁; proj₂) renaming (_,_ to _,ₚ_)
+open import Data.Product using (proj₁; proj₂)
 open import Data.Unit.Base using (tt)
-open import Relation.Binary.PropositionalEquality using (_≡_; refl; sym; trans)
+open import Relation.Binary.PropositionalEquality using (_≡_; sym; trans)
 
 private variable A B D : Ty
 
@@ -43,10 +43,6 @@ module Model (atoms : ℕ → Object) where
   same-observation : (t u : ⊢ ⊠ ⊤) → denote t ≃ denote u → observe t ≡ observe u
   same-observation t u e = trans (sym (stored-name t zero)) (trans (proj₁ (e zero tt)) (stored-name u zero))
 
-  -- At ⊠ ⊤ the stored name and the unique unit value determine the section.
-  observation⇒stagewise : (t u : ⊢ ⊠ ⊤) → observe t ≡ observe u → denote t ≃ denote u
-  observation⇒stagewise t u e n tt = trans (stored-name t n) (trans e (sym (stored-name u n))) ,ₚ refl
-
   private
     apply-cong : {f g : ⊢ A ⇒ B} {x y : ⊢ A} →
       denote f ≃ denote g → denote x ≃ denote y → denote (f · x) ≃ denote (g · y)
@@ -76,8 +72,3 @@ StagewiseAtAllInstances t u = ∀ σ (atoms : ℕ → Object) →
 
 stagewise⇒contextual : (t u : ⊢ A) → StagewiseAtAllInstances t u → ContextualAtAllInstances t u
 stagewise⇒contextual t u h σ atoms = Model.adequate atoms (instance-of σ t) (instance-of σ u) (h σ atoms)
-
--- The identity context suffices at the observation type.
-contextual⇒stagewise-at-observation : (t u : ⊢ ⊠ ⊤) → ContextualAtAllInstances t u → StagewiseAtAllInstances t u
-contextual⇒stagewise-at-observation t u h σ atoms =
-  Model.observation⇒stagewise atoms (instance-of σ t) (instance-of σ u) (h σ atoms hole)
